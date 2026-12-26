@@ -1,0 +1,312 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  EDITOR
+  USER
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  PENDING
+}
+
+enum ContentType {
+  ARTICLE
+  SOFTWARE
+  APK
+  VIDEO
+  DOCUMENT
+  RESOURCE
+  TUTORIAL
+  ANNOUNCEMENT
+}
+
+enum PublishStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+}
+
+enum VirusScanStatus {
+  PENDING
+  CLEAN
+  QUARANTINED
+  FAILED
+}
+
+enum CommentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum NewsletterStatus {
+  SUBSCRIBED
+  UNSUBSCRIBED
+}
+
+model User {
+  id            String        @id @default(cuid())
+  name          String?
+  email         String        @unique
+  emailVerified DateTime?
+  image         String?
+  passwordHash  String?
+  role          Role          @default(USER)
+  status        AccountStatus @default(ACTIVE)
+  bio           String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  updates       Update[]           @relation("AuthorUpdates")
+  bookmarks     Bookmark[]
+  downloads     Download[]
+  comments      Comment[]
+  notifications Notification[]
+  auditLogs     AuditLog[]
+
+  @@index([role])
+  @@index([status])
+  @@map("users")
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  slug        String   @unique
+  description String
+  icon        String
+  color       String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  updates     Update[]
+
+  @@map("categories")
+}
+
+model Update {
+  id             String        @id @default(cuid())
+  title          String
+  slug           String        @unique
+  excerpt        String
+  content        String?
+  contentType    ContentType
+  status         PublishStatus @default(DRAFT)
+  categoryId     String
+  authorId       String
+
+  thumbnailUrl   String?
+  version        String?
+  platform       String?
+  fileType       String?
+  fileSize       String?
+
+  featured       Boolean       @default(false)
+  trending       Boolean       @default(false)
+  editorsPick    Boolean       @default(false)
+
+  views          Int           @default(0)
+  downloads      Int           @default(0)
+
+  seoTitle       String?
+  seoDescription String?
+
+  publishedAt    DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  category       Category      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  author         User          @relation("AuthorUpdates", fields: [authorId], references: [id], onDelete: Restrict)
+
+  tags           UpdateTag[]
+  files          UpdateFile[]
+  bookmarks      Bookmark[]
+  downloadsLog   Download[]
+  comments       Comment[]
+
+  @@index([slug])
+  @@index([status, publishedAt])
+  @@index([categoryId])
+  @@index([authorId])
+  @@index([featured])
+  @@index([trending])
+  @@index([editorsPick])
+  @@index([views])
+  @@index([downloads])
+  @@map("updates")
+}
+
+model Tag {
+  id        String      @id @default(cuid())
+  name      String      @unique
+  slug      String      @unique
+  createdAt DateTime    @default(now())
+
+  updates   UpdateTag[]
+
+  @@map("tags")
+}
+
+model UpdateTag {
+  updateId String
+  tagId    String
+
+  update   Update @relation(fields: [updateId], references: [id], onDelete: Cascade)
+  tag      Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([updateId, tagId])
+  @@index([tagId])
+  @@map("update_tags")
+}
+
+model UpdateFile {
+  id               String          @id @default(cuid())
+  updateId         String
+  storageKey       String          @unique
+  originalName     String
+  mimeType         String
+  fileType         String
+  fileSize         Int
+  checksum         String?
+  virusScanStatus  VirusScanStatus @default(PENDING)
+  isPublic         Boolean         @default(false)
+  downloadCount    Int             @default(0)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  update           Update          @relation(fields: [updateId], references: [id], onDelete: Cascade)
+  downloads        Download[]
+
+  @@index([updateId])
+  @@map("update_files")
+}
+
+model Bookmark {
+  id        String   @id @default(cuid())
+  userId    String
+  updateId  String
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  update    Update   @relation(fields: [updateId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, updateId])
+  @@index([userId])
+  @@index([updateId])
+  @@map("bookmarks")
+}
+
+model Download {
+  id           String      @id @default(cuid())
+  userId       String?
+  updateId     String
+  updateFileId String?
+  ipAddress    String?
+  userAgent    String?
+  createdAt    DateTime    @default(now())
+
+  user         User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  update       Update      @relation(fields: [updateId], references: [id], onDelete: Cascade)
+  updateFile   UpdateFile? @relation(fields: [updateFileId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([updateId])
+  @@index([createdAt])
+  @@map("downloads")
+}
+
+model Comment {
+  id        String        @id @default(cuid())
+  updateId  String
+  userId    String
+  parentId  String?
+  body      String
+  status    CommentStatus @default(PENDING)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  update    Update        @relation(fields: [updateId], references: [id], onDelete: Cascade)
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent    Comment?      @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies   Comment[]     @relation("CommentReplies")
+
+  @@index([updateId])
+  @@index([userId])
+  @@index([status])
+  @@map("comments")
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  message   String
+  type      String
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([readAt])
+  @@map("notifications")
+}
+
+model NewsletterSubscriber {
+  id             String           @id @default(cuid())
+  email          String           @unique
+  name           String?
+  status         NewsletterStatus @default(SUBSCRIBED)
+  token          String           @unique
+  subscribedAt   DateTime         @default(now())
+  unsubscribedAt DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@index([status])
+  @@map("newsletter_subscribers")
+}
+
+model SiteSettings {
+  id               Int      @id @default(1)
+  siteName         String   @default("HITSUP HUB")
+  tagline          String   @default("Discover Beyond Updates.")
+  description      String?
+  contactEmail     String?
+  socialLinks      Json?
+  seoTitle         String?
+  seoDescription   String?
+  maintenanceMode  Boolean  @default(false)
+  updatedAt        DateTime @updatedAt
+
+  @@map("site_settings")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
