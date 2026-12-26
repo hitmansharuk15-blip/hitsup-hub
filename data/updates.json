@@ -1,0 +1,317 @@
+[
+  {
+    "id": "u_my4f4vve_otq2",
+    "title": "Machi Enggalukku",
+    "slug": "machi-enggalukku",
+    "excerpt": "Machi Enggalukku — audio track",
+    "content": "Machi Enggalukku — audio track",
+    "contentType": "AUDIO",
+    "categorySlug": "music",
+    "categoryName": "music",
+    "tags": [
+      "music",
+      "audio"
+    ],
+    "publishedAt": "2026-12-26T12:51:36.410Z",
+    "author": {
+      "name": "Hitsup Admin",
+      "avatarInitials": "HA"
+    },
+    "featured": false,
+    "trending": false,
+    "editorsPick": false,
+    "views": 0,
+    "downloads": 0,
+    "fileType": "MP3",
+    "fileSize": "6 MB",
+    "fileName": "Machi Enggalukku.mp3",
+    "fileUrl": "/uploads/1798289496368-p5x20-machi-enggalukku.mp3",
+    "status": "PUBLISHED"
+  },
+  {
+    "id": "u_my4f2yg7_oknz",
+    "title": "Why This Kolaveri Di",
+    "slug": "why-this-kolaveri-di",
+    "excerpt": "Why This Kolaveri Di — audio track",
+    "content": "Why This Kolaveri Di — audio track",
+    "contentType": "AUDIO",
+    "categorySlug": "education",
+    "categoryName": "Education",
+    "tags": [
+      "music",
+      "audio"
+    ],
+    "publishedAt": "2026-12-26T12:50:54.428Z",
+    "author": {
+      "name": "Hitsup Admin",
+      "avatarInitials": "HA"
+    },
+    "featured": false,
+    "trending": false,
+    "editorsPick": false,
+    "views": 0,
+    "downloads": 0,
+    "status": "DRAFT"
+  },
+  {
+    "id": "u_my2umx4f_vvye",
+    "title": "Manmatha Raasa",
+    "slug": "manmatha-raasa",
+    "excerpt": "Manmatha Raasa — audio track",
+    "content": "Manmatha Raasa — audio track",
+    "contentType": "AUDIO",
+    "categorySlug": "music",
+    "categoryName": "music",
+    "tags": [
+      "music",
+      "audio"
+    ],
+    "publishedAt": "2026-12-25",
+    "author": {
+      "name": "Hitsup Editor",
+      "avatarInitials": "HE"
+    },
+    "featured": false,
+    "trending": false,
+    "editorsPick": false,
+    "views": 0,
+    "downloads": 0,
+    "fileType": "MP3",
+    "fileSize": "11 MB",
+    "fileName": "Manmatha Raasa.mp3",
+    "fileUrl": "/uploads/1798194599538-te0r2-manmatha-raasa.mp3",
+    "status": "PUBLISHED"
+  },
+  {
+    "id": "u_my2u9fpr_bh1l",
+    "title": "Poonkatrae",
+    "slug": "poonkatrae",
+    "excerpt": "Poonkatrae — audio track",
+    "content": "Poonkatrae — audio track",
+    "contentType": "AUDIO",
+    "categorySlug": "music",
+    "categoryName": "music",
+    "tags": [
+      "music",
+      "audio"
+    ],
+    "publishedAt": "2026-12-25",
+    "author": {
+      "name": "Hitsup Editor",
+      "avatarInitials": "HE"
+    },
+    "featured": false,
+    "trending": false,
+    "editorsPick": false,
+    "views": 0,
+    "downloads": 0,
+    "fileType": "MP3",
+    "fileSize": "11 MB",
+    "fileName": "Poonkatrae.mp3",
+    "fileUrl": "/uploads/1798193970174-905np-poonkatrae.mp3",
+    "status": "PUBLISHED"
+  },
+  {
+    "id": "u_my1u8qv3_0_ybp",
+    "title": "Anantham Anantham Sunanthao",
+    "slug": "anantham-anantham-sunanthao",
+    "excerpt": "download and play songs",
+    "content": "download and play songs",
+    "contentType": "AUDIO",
+    "categorySlug": "music",
+    "categoryName": "music",
+    "tags": [
+      "music",
+      "audio"
+    ],
+    "publishedAt": "2026-12-24",
+    "author": {
+      "name": "Hitsup Admin",
+      "avatarInitials": "HA"
+    },
+    "featured": false,
+    "trending": false,
+    "editorsPick": false,
+    "views": 0,
+    "downloads": 0,
+    "fileType": "MP3",
+    "fileSize": "3.8 MB",
+    "fileName": "Anantham Anantham Sunanthao.mp3",
+    "fileUrl": "/uploads/1798133452517-my4n8-anantham-anantham-sunanthao.mp3",
+    "status": "PUBLISHED"
+  },
+  {
+    "id": "u_my1u8qv3_1_afa",
+    "title": "Arjunaru Villu",
+    "slug": "arjunaru-villu",
+    "excerpt": "download and play songs",
+    "content": "download and play songs",
+    "contentType": "AUDIO",
+    "categorySlug": "music",
+    "categoryName": "music",
+    "tags": [
+      "music",
+      "audio"
+    ],
+    "publishedAt": "2026-12-24",
+    "author": {
+      "name": "Hitsup Admin",
+      "avatarInitials": "HA"
+    },
+    "featured": false,
+    "trending": false,
+    "editorsPick": false,
+    "views": 0,
+    "downloads": 0,
+    "fileType": "MP3",
+    "fileSize": "10.7 MB",
+    "fileName": "Arjunaru Villu.mp3",
+    "fileUrl": "/uploads/1798133452527-xi7s0-arjunaru-villu.mp3",
+    "status": "PUBLISHED"
+  },
+  {
+    "id": "u_my1u8qv3_2_qp2",
+    "title": "Ava Enna",
+    "slug": "ava-enna",
+    "excerpt": "download and play songs",
+    "content": "download and play songs",
+    "contentType": "AUDIO",
+    "categorySlug": "music",
+    "categoryName": "music",
+    "tags": [
+      "music",
+      "audio"
+    ],
+    "publishedAt": "2026-12-24",
+    "author": {
+      "name": "Hitsup Admin",
+      "avatarInitials": "HA"
+    },
+    "featured": false,
+    "trending": false,
+    "editorsPick": false,
+    "views": 0,
+    "downloads": 0,
+    "fileType": "MP3",
+    "fileSize": "12.6 MB",
+    "fileName": "Ava Enna.mp3",
+    "fileUrl": "/uploads/1798133452550-aav63-ava-enna.mp3",
+    "status": "PUBLISHED"
+  },
+  {
+    "id": "u_my1u8qv3_3_7ya",
+    "title": "Bharathikku Kannamma",
+    "slug": "bharathikku-kannamma",
+    "excerpt": "download and play songs",
+    "content": "download and play songs",
+    "contentType": "AUDIO",
+    "categorySlug": "music",
+    "categoryName": "music",
+    "tags": [
+      "music",
+      "audio"
+    ],
+    "publishedAt": "2026-12-24",
+    "author": {
+      "name": "Hitsup Admin",
+      "avatarInitials": "HA"
+    },
+    "featured": false,
+    "trending": false,
+    "editorsPick": false,
+    "views": 0,
+    "downloads": 0,
+    "fileType": "MP3",
+    "fileSize": "12.9 MB",
+    "fileName": "Bharathikku Kannamma.mp3",
+    "fileUrl": "/uploads/1798133452575-fj9fu-bharathikku-kannamma.mp3",
+    "status": "PUBLISHED"
+  },
+  {
+    "id": "u_my1u8qv3_4_1ci",
+    "title": "Chotta Chotta Male",
+    "slug": "chotta-chotta-male",
+    "excerpt": "download and play songs",
+    "content": "download and play songs",
+    "contentType": "AUDIO",
+    "categorySlug": "music",
+    "categoryName": "music",
+    "tags": [
+      "music",
+      "audio"
+    ],
+    "publishedAt": "2026-12-24",
+    "author": {
+      "name": "Hitsup Admin",
+      "avatarInitials": "HA"
+    },
+    "featured": false,
+    "trending": false,
+    "editorsPick": false,
+    "views": 0,
+    "downloads": 0,
+    "fileType": "MP3",
+    "fileSize": "13.0 MB",
+    "fileName": "Chotta Chotta Male.mp3",
+    "fileUrl": "/uploads/1798133452616-y9ydo-chotta-chotta-male.mp3",
+    "status": "PUBLISHED"
+  },
+  {
+    "id": "u_my1u8qv3_5_u1u",
+    "title": "Ek Do Theen",
+    "slug": "ek-do-theen",
+    "excerpt": "download and play songs",
+    "content": "download and play songs",
+    "contentType": "AUDIO",
+    "categorySlug": "music",
+    "categoryName": "music",
+    "tags": [
+      "music",
+      "audio"
+    ],
+    "publishedAt": "2026-12-24",
+    "author": {
+      "name": "Hitsup Admin",
+      "avatarInitials": "HA"
+    },
+    "featured": false,
+    "trending": false,
+    "editorsPick": false,
+    "views": 0,
+    "downloads": 0,
+    "fileType": "MP3",
+    "fileSize": "9.9 MB",
+    "fileName": "Ek Do Theen.mp3",
+    "fileUrl": "/uploads/1798133452650-t38at-ek-do-theen.mp3",
+    "status": "PUBLISHED"
+  },
+  {
+    "id": "u_my1u8qv3_6_jqb",
+    "title": "En Nilavu",
+    "slug": "en-nilavu",
+    "excerpt": "download and play songs",
+    "content": "download and play songs",
+    "contentType": "AUDIO",
+    "categorySlug": "music",
+    "categoryName": "music",
+    "tags": [
+      "music",
+      "audio"
+    ],
+    "publishedAt": "2026-12-24",
+    "author": {
+      "name": "Hitsup Admin",
+      "avatarInitials": "HA"
+    },
+    "featured": false,
+    "trending": false,
+    "editorsPick": false,
+    "views": 0,
+    "downloads": 0,
+    "fileType": "MP3",
+    "fileSize": "4.9 MB",
+    "fileName": "En Nilavu.mp3",
+    "fileUrl": "/uploads/1798133452680-pq8gm-en-nilavu.mp3",
+    "status": "PUBLISHED"
+  }
+]
