@@ -1,6 +1,6 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
-# dependencies
+# ── Dependencies ────────────────────────────────
 /node_modules
 /.pnp
 .pnp.*
@@ -10,34 +10,66 @@
 !.yarn/releases
 !.yarn/versions
 
-# testing
+# ── Testing ─────────────────────────────────────
 /coverage
 
-# next.js
+# ── Next.js build & cache ───────────────────────
 /.next/
 /out/
-
-# production
 /build
 
-# misc
-.DS_Store
-*.pem
+# ── Production / Vercel ─────────────────────────
+/.vercel
 
-# debug
+# ── TypeScript ──────────────────────────────────
+*.tsbuildinfo
+next-env.d.ts
+
+# ── Environment variables (secrets!) ────────────
+.env
+.env.*
+!.env.example
+
+# ── Prisma 7 generated client ───────────────────
+/generated
+/generated/prisma
+.prisma/
+
+# ── HITSUP HUB local runtime data ───────────────
+# Admin users, messages, drafts, uploaded update records
+/data/
+/data/*.json
+check-db.ts
+
+# ── HITSUP HUB uploaded media ───────────────────
+# Uploaded MP3s, images, PDFs, ZIPs, APKs, etc.
+/public/uploads/*
+!/public/uploads/.gitkeep
+
+# ── Logs & debug ────────────────────────────────
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
+*.log
+.pm2/
+pm2-*.log
 
-# env files (can opt-in for committing if needed)
-.env*
+# ── Cloudflare tunnel / certificates ────────────
+.cloudflared/
+*.pem
+cert.pem
+*.key
 
-# vercel
-.vercel
+# ── Local database files (if used later) ────────
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
 
-# typescript
-*.tsbuildinfo
-next-env.d.ts
-
-/data
+# ── OS & editor files ───────────────────────────
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
