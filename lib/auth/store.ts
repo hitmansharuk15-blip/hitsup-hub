@@ -14,48 +14,67 @@ export interface UserRecord {
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const USERS_FILE = path.join(DATA_DIR, "users.json");
+const IS_READ_ONLY = Boolean(process.env.VERCEL);
+
+function defaultSeed(): UserRecord[] {
+  const now = new Date().toISOString();
+  return [
+    {
+      id: "usr_admin",
+      name: "Hitsup Admin",
+      email: "admin@hitsup.local",
+      passwordHash: hashPassword("Admin@12345"),
+      role: "SUPER_ADMIN",
+      createdAt: now,
+    },
+    {
+      id: "usr_editor",
+      name: "Hitsup Editor",
+      email: "editor@hitsup.local",
+      passwordHash: hashPassword("Editor@12345"),
+      role: "EDITOR",
+      createdAt: now,
+    },
+  ];
+}
 
 function ensureStore(): UserRecord[] {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-  if (!fs.existsSync(USERS_FILE)) {
-    const now = new Date().toISOString();
-    const seed: UserRecord[] = [
-      {
-        id: "usr_admin",
-        name: "Hitsup Admin",
-        email: "admin@hitsup.local",
-        passwordHash: hashPassword("Admin@12345"),
-        role: "SUPER_ADMIN",
-        createdAt: now,
-      },
-      {
-        id: "usr_editor",
-        name: "Hitsup Editor",
-        email: "editor@hitsup.local",
-        passwordHash: hashPassword("Editor@12345"),
-        role: "EDITOR",
-        createdAt: now,
-      },
-    ];
-    fs.writeFileSync(USERS_FILE, JSON.stringify(seed, null, 2), "utf8");
-    return seed;
-  }
   try {
-    const raw = fs.readFileSync(USERS_FILE, "utf8");
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as UserRecord[]) : [];
+    if (fs.existsSync(USERS_FILE)) {
+      const raw = fs.readFileSync(USERS_FILE, "utf8");
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? (parsed as UserRecord[]) : [];
+    }
   } catch {
-    return [];
+    // fall through
   }
+
+  const seed = defaultSeed();
+
+  if (!IS_READ_ONLY) {
+    try {
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+      fs.writeFileSync(USERS_FILE, JSON.stringify(seed, null, 2), "utf8");
+    } catch {
+      // ignore write errors
+    }
+  }
+
+  return seed;
 }
 
 function saveUsers(users: UserRecord[]) {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+  if (IS_READ_ONLY) return;
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), "utf8");
+  } catch {
+    // ignore
   }
-  fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), "utf8");
 }
 
 export function toSessionUser(u: UserRecord): SessionUser {
@@ -77,7 +96,10 @@ export function findUserById(id: string): UserRecord | null {
   return users.find((u) => u.id === id) ?? null;
 }
 
-export function authenticateUser(email: string, password: string): UserRecord | null {
+export function authenticateUser(
+  email: string,
+  password: string
+): UserRecord | null {
   const user = findUserByEmail(email);
   if (!user) return null;
   if (!verifyPassword(password, user.passwordHash)) return null;

@@ -1,0 +1,18 @@
+[
+  {
+    "id": "usr_admin",
+    "name": "Hitsup Admin",
+    "email": "admin@hitsup.local",
+    "passwordHash": "60939d53ed9bc95020f125280cdfebfd:d9dca45ac091a2ca96fb0f72ae7a592e9b6e3fa8d230961ca56d91dbc82d3ee77f37a7b4bd1318da9317c0dfa33c02e682a19fdbd49649993797bb7e8d784494",
+    "role": "SUPER_ADMIN",
+    "createdAt": "2026-12-24T15:18:37.402Z"
+  },
+  {
+    "id": "usr_editor",
+    "name": "Hitsup Editor",
+    "email": "editor@hitsup.local",
+    "passwordHash": "d7fbb9946209abb1b77afcc0ec285131:72cf5a33e7e13ee62be0c55bedce99342cd6d5b203b02b49e2ab0387630950f58d81286723d34e47fbc73eccba5ce315f2eea02cc6b807559b2b57c5c2cccba0",
+    "role": "EDITOR",
+    "createdAt": "2026-12-24T15:18:37.402Z"
+  }
+]

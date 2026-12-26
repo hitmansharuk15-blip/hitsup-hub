@@ -12,6 +12,10 @@ const nextConfig: NextConfig = {
     "127.0.0.1",
     "*.trycloudflare.com",
   ],
+  outputFileTracingIncludes: {
+    "/api/**": ["./data/users.json"],
+    "/admin/**": ["./data/users.json"],
+  },
   async headers() {
     return [
       {
