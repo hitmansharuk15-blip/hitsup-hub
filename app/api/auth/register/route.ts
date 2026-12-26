@@ -27,7 +27,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const result = createUser({ name, email, password, role: "USER" });
+    const result = await createUser({ name, email, password, role: "USER" });
     if (result.error || !result.user) {
       return NextResponse.json(
         { error: result.error ?? "Could not create account." },

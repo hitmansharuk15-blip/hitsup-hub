@@ -17,7 +17,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const record = authenticateUser(email, password);
+    const record = await authenticateUser(email, password);
     if (!record) {
       return NextResponse.json(
         { error: "Invalid email or password." },

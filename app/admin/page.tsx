@@ -27,7 +27,7 @@ export default async function AdminOverviewPage() {
       queryUpdates({ page: 1, pageSize: 100, status: "PUBLISHED" }),
       queryUpdates({ page: 1, pageSize: 100, status: "DRAFT" }),
       getPopularCategories(),
-      Promise.resolve(listUsers()),
+      listUsers(),
       getLatestUpdates(5),
     ]);
 
