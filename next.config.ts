@@ -6,6 +6,7 @@ const nextConfig: NextConfig = {
   compress: true,
   poweredByHeader: false,
   devIndicators: false,
+  serverExternalPackages: ["@prisma/client", "@prisma/adapter-pg", "pg"],
   allowedDevOrigins: [
     "10.135.207.57",
     "localhost",

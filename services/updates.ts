@@ -1,108 +1,235 @@
-import path from "path";
+import { prisma } from "@/lib/prisma";
 import type { Category, ContentType, DownloadItem, Update } from "@/types";
-import {
-  BASE_CATEGORIES,
-  getAllCategoriesMerged,
-  getAllContentTypesMerged,
-  readCustomCategories,
-} from "@/lib/store/meta-store";
-import { readJsonCached } from "@/lib/store/json-cache";
-const DELETED_FILE = path.join(process.cwd(), "data", "deleted-updates.json");
 
 export type UpdateSort = "latest" | "popular" | "oldest" | "az" | "za";
 
-const UPDATES_FILE = path.join(process.cwd(), "data", "updates.json");
+/* ── Helpers to map Prisma models to app types ─────────────────── */
 
-const baseUpdates: Update[] = [
-  { id: "u1", title: "Next.js 15 App Router: The Complete Migration Playbook", slug: "nextjs-15-app-router-playbook", excerpt: "A field-tested guide to moving a production codebase to the App Router, covering caching, streaming and Server Actions.", contentType: "TUTORIAL", categorySlug: "technology", categoryName: "Technology", tags: ["nextjs", "react", "migration"], version: "15.0", platform: "Web", publishedAt: "2026-02-18", author: { name: "A. Rahman", avatarInitials: "AR" }, featured: true, trending: true, editorsPick: true, views: 18420, downloads: 2140, status: "PUBLISHED" },
-  { id: "u2", title: "Hitsup Studio 3.2 — Offline Editing Toolkit", slug: "hitsup-studio-3-2", excerpt: "Our flagship offline editor adds batch export, theme packs and a redesigned timeline.", contentType: "SOFTWARE", categorySlug: "software", categoryName: "Software", tags: ["desktop", "toolkit"], version: "3.2.0", platform: "Windows / macOS", publishedAt: "2026-02-15", author: { name: "M. Chowdhury", avatarInitials: "MC" }, featured: true, trending: false, editorsPick: false, views: 9310, downloads: 4820, fileType: "ZIP", fileSize: "184 MB", status: "PUBLISHED" },
-  { id: "u3", title: "PulseNotes for Android — v6.1 APK", slug: "pulsenotes-android-v6-1", excerpt: "A minimal markdown notebook with end-to-end encrypted sync and a rebuilt editor.", contentType: "APK", categorySlug: "android-apps", categoryName: "Android Apps", tags: ["android", "notes", "apk"], version: "6.1", platform: "Android 9+", publishedAt: "2026-02-12", author: { name: "S. Karim", avatarInitials: "SK" }, featured: false, trending: true, editorsPick: true, views: 7120, downloads: 3540, fileType: "APK", fileSize: "22 MB", status: "PUBLISHED" },
-  { id: "u4", title: "The 2026 Web Performance Checklist", slug: "2026-web-performance-checklist", excerpt: "42 concrete checks across Core Web Vitals, fonts, images and edge delivery.", contentType: "ARTICLE", categorySlug: "technology", categoryName: "Technology", tags: ["performance", "seo"], publishedAt: "2026-02-10", author: { name: "A. Rahman", avatarInitials: "AR" }, featured: false, trending: true, editorsPick: true, views: 6120, downloads: 0, status: "PUBLISHED" },
-  { id: "u5", title: "Neon Drift — Season 4 Patch Notes", slug: "neon-drift-season-4", excerpt: "New maps, ranked ladder fixes and a full rebalance of the meta loadouts.", contentType: "ANNOUNCEMENT", categorySlug: "gaming", categoryName: "Gaming", tags: ["patch", "ranked"], version: "4.0", platform: "PC / Console", publishedAt: "2026-02-08", author: { name: "T. Hasan", avatarInitials: "TH" }, featured: false, trending: true, editorsPick: false, views: 5480, downloads: 0, status: "PUBLISHED" },
-  { id: "u6", title: "Physics Formula Sheet — Class 12 (PDF)", slug: "physics-formula-sheet-class-12", excerpt: "A print-ready, one-page-per-chapter reference for the entire syllabus.", contentType: "DOCUMENT", categorySlug: "education", categoryName: "Education", tags: ["physics", "notes", "pdf"], publishedAt: "2026-02-05", author: { name: "N. Islam", avatarInitials: "NI" }, featured: false, trending: false, editorsPick: true, views: 4210, downloads: 1890, fileType: "PDF", fileSize: "3.2 MB", status: "PUBLISHED" },
-  { id: "u7", title: "Build a SaaS Dashboard with Tailwind — Full Screencast", slug: "build-saas-dashboard-tailwind", excerpt: "A 90-minute walkthrough from empty repo to deployed dashboard.", contentType: "VIDEO", categorySlug: "videos", categoryName: "Videos", tags: ["tailwind", "saas"], platform: "Video", publishedAt: "2026-02-01", author: { name: "M. Chowdhury", avatarInitials: "MC" }, featured: false, trending: false, editorsPick: false, views: 3980, downloads: 0, status: "PUBLISHED" },
-  { id: "u8", title: "Brand Asset Pack — Free Website Resources", slug: "brand-asset-pack", excerpt: "Icons, illustration sets and a Figma library for personal and commercial use.", contentType: "RESOURCE", categorySlug: "software", categoryName: "Software", tags: ["design", "figma", "assets"], publishedAt: "2026-01-28", author: { name: "S. Karim", avatarInitials: "SK" }, featured: false, trending: true, editorsPick: false, views: 3540, downloads: 2210, fileType: "ZIP", fileSize: "96 MB", status: "PUBLISHED" },
-  { id: "u9", title: "Hitsup Archive Manager 1.4 — Secure ZIP", slug: "hitsup-archive-manager-1-4", excerpt: "A tiny, dependency-free archive tool with AES-256 encryption.", contentType: "RESOURCE", fileType: "ZIP", categorySlug: "software", categoryName: "Software", tags: ["zip", "security"], version: "1.4.0", platform: "Cross-platform", publishedAt: "2026-01-24", author: { name: "T. Hasan", avatarInitials: "TH" }, featured: false, trending: false, editorsPick: false, views: 2890, downloads: 1670, fileSize: "8 MB", status: "PUBLISHED" },
-];
-
-const baseDownloads: DownloadItem[] = [
-  { id: "d1", title: "Hitsup Studio 3.2 — Offline Editing Toolkit", slug: "hitsup-studio-3-2", fileType: "ZIP", fileSize: "184 MB", downloads: 4820, categoryName: "Software" },
-  { id: "d2", title: "PulseNotes for Android — v6.1", slug: "pulsenotes-android-v6-1", fileType: "APK", fileSize: "22 MB", downloads: 3540, categoryName: "Android Apps" },
-  { id: "d3", title: "Brand Asset Pack — Free Resources", slug: "brand-asset-pack", fileType: "ZIP", fileSize: "96 MB", downloads: 2210, categoryName: "Software" },
-  { id: "d4", title: "Next.js 15 Migration Companion Files", slug: "nextjs-15-app-router-playbook", fileType: "ZIP", fileSize: "14 MB", downloads: 2140, categoryName: "Technology" },
-  { id: "d5", title: "Physics Formula Sheet — Class 12", slug: "physics-formula-sheet-class-12", fileType: "PDF", fileSize: "3.2 MB", downloads: 1890, categoryName: "Education" },
-];
-
-function readCustomUpdates(): Update[] {
-  return readJsonCached<Update[]>(UPDATES_FILE, []);
-}
-
-function allUpdatesMerged(includeDrafts = false): Update[] {
-  const deleted = new Set(
-    readJsonCached<string[]>(DELETED_FILE, []).map((s) => s.toLowerCase())
-  );
-  const custom = readCustomUpdates();
-  const map = new Map<string, Update>();
-  for (const u of baseUpdates) map.set(u.slug, { ...u, status: u.status ?? "PUBLISHED" });
-  for (const u of custom) map.set(u.slug, { ...u, status: u.status ?? "PUBLISHED" });
-  const list = Array.from(map.values()).filter(
-    (u) => !deleted.has(u.slug.toLowerCase())
-  );
-  return includeDrafts ? list : list.filter((u) => u.status !== "DRAFT");
-}
-
-function categoryWithRealCount(c: Category): Category {
-  const visible = allUpdatesMerged();
-  const customSlugs = new Set(readCustomCategories().map((x) => x.slug));
-  const base = BASE_CATEGORIES.find((b) => b.slug === c.slug);
-
-  const inCategory = visible
-    .filter((u) => u.categorySlug === c.slug)
-    .sort((a, b) => +new Date(b.publishedAt) - +new Date(a.publishedAt));
-
-  const latest = inCategory[0];
-
-  if (customSlugs.has(c.slug)) {
-    return {
-      ...c,
-      updateCount: inCategory.length,
-      latestUpdatedAt: latest?.publishedAt,
-      latestUpdateTitle: latest?.fileName || latest?.title,
-    };
-  }
-
-  const customAdded = inCategory.filter((u) => u.id.startsWith("u_")).length;
+function mapCategory(c: {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  icon: string;
+  color: string;
+}): Category {
   return {
-    ...c,
-    updateCount: (base?.updateCount ?? c.updateCount) + customAdded,
-    latestUpdatedAt: latest?.publishedAt ?? "2026-02-18",
-    latestUpdateTitle: latest?.fileName || latest?.title,
+    id: c.id,
+    name: c.name,
+    slug: c.slug,
+    description: c.description,
+    icon: c.icon,
+    color: c.color,
+    updateCount: 0, // filled by caller
   };
 }
 
-export async function getFeaturedUpdate(): Promise<Update> {
-  const list = allUpdatesMerged();
-  return list.find((u) => u.featured) ?? list[0];
+type DbUpdate = Awaited<ReturnType<typeof prisma.update.findFirst>>;
+
+function mapUpdate(
+  u: NonNullable<DbUpdate> & {
+    category?: { name: string; slug: string } | null;
+    author?: { name: string | null } | null;
+    tags?: { tag: { name: string } }[];
+    files?: { originalName: string; fileType: string; fileSize: number; storageKey: string }[];
+  }
+): Update {
+  const firstFile = u.files?.[0];
+  const initials = (u.author?.name ?? "AD")
+    .split(" ")
+    .map((p) => p[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
+  return {
+    id: u.id,
+    title: u.title,
+    slug: u.slug,
+    excerpt: u.excerpt,
+    content: u.content ?? undefined,
+    contentType: u.contentType as ContentType,
+    categorySlug: u.category?.slug ?? "general",
+    categoryName: u.category?.name ?? "General",
+    tags: (u.tags ?? []).map((t) => t.tag.name),
+    version: u.version ?? undefined,
+    platform: u.platform ?? undefined,
+    publishedAt: (u.publishedAt ?? u.createdAt).toISOString(),
+    author: {
+      name: u.author?.name ?? "Hitsup Team",
+      avatarInitials: initials,
+    },
+    featured: u.featured,
+    trending: u.trending,
+    editorsPick: u.editorsPick,
+    views: u.views,
+    downloads: u.downloads,
+    fileType: firstFile?.fileType ?? u.fileType ?? undefined,
+    fileSize: firstFile
+      ? `${Math.max(1, Math.round(firstFile.fileSize / 1024 / 1024))} MB`
+      : u.fileSize ?? undefined,
+    fileName: firstFile?.originalName ?? undefined,
+    thumbnailUrl: u.thumbnailUrl ?? undefined,
+    fileUrl: firstFile?.storageKey ?? undefined,
+    status: u.status as Update["status"],
+  };
+}
+
+const UPDATE_INCLUDE = {
+  category: { select: { name: true, slug: true } },
+  author: { select: { name: true } },
+  tags: { include: { tag: { select: { name: true } } } },
+  files: {
+    select: {
+      originalName: true,
+      fileType: true,
+      fileSize: true,
+      storageKey: true,
+    },
+  },
+} as const;
+
+/* ── Public getters ──────────────────────────────────────────── */
+
+export async function getFeaturedUpdate(): Promise<Update | null> {
+  const u =
+    (await prisma.update.findFirst({
+      where: { status: "PUBLISHED", featured: true },
+      include: UPDATE_INCLUDE,
+      orderBy: { publishedAt: "desc" },
+    })) ??
+    (await prisma.update.findFirst({
+      where: { status: "PUBLISHED" },
+      include: UPDATE_INCLUDE,
+      orderBy: { publishedAt: "desc" },
+    }));
+  return u ? mapUpdate(u as never) : null;
 }
 
 export async function getLatestUpdates(limit = 6): Promise<Update[]> {
-  return [...allUpdatesMerged()]
-    .sort((a, b) => +new Date(b.publishedAt) - +new Date(a.publishedAt))
-    .slice(0, limit);
+  const rows = await prisma.update.findMany({
+    where: { status: "PUBLISHED" },
+    include: UPDATE_INCLUDE,
+    orderBy: { publishedAt: "desc" },
+    take: limit,
+  });
+  return rows.map((r) => mapUpdate(r as never));
 }
 
 export async function getTrendingUpdates(limit = 5): Promise<Update[]> {
-  return allUpdatesMerged().filter((u) => u.trending).slice(0, limit);
+  const rows = await prisma.update.findMany({
+    where: { status: "PUBLISHED", trending: true },
+    include: UPDATE_INCLUDE,
+    orderBy: { publishedAt: "desc" },
+    take: limit,
+  });
+  return rows.map((r) => mapUpdate(r as never));
 }
 
 export async function getEditorsPicks(limit = 3): Promise<Update[]> {
-  return allUpdatesMerged().filter((u) => u.editorsPick).slice(0, limit);
+  const rows = await prisma.update.findMany({
+    where: { status: "PUBLISHED", editorsPick: true },
+    include: UPDATE_INCLUDE,
+    orderBy: { publishedAt: "desc" },
+    take: limit,
+  });
+  return rows.map((r) => mapUpdate(r as never));
+}
+
+export async function getAllCategories(): Promise<Category[]> {
+  const rows = await prisma.category.findMany({
+    orderBy: { name: "asc" },
+    include: { _count: { select: { updates: true } } },
+  });
+  return rows.map((c) => {
+    const mapped = mapCategory(c);
+    return { ...mapped, updateCount: c._count.updates };
+  });
 }
 
 export async function getPopularCategories(): Promise<Category[]> {
-  return getAllCategoriesMerged()
-    .map(categoryWithRealCount)
-    .sort((a, b) => b.updateCount - a.updateCount);
+  const rows = await prisma.category.findMany({
+    include: { _count: { select: { updates: true } } },
+  });
+  const mapped = rows.map((c) => ({
+    ...mapCategory(c),
+    updateCount: c._count.updates,
+  }));
+  return mapped.sort((a, b) => b.updateCount - a.updateCount);
+}
+
+export async function getCategoryBySlug(slug: string): Promise<Category | null> {
+  const c = await prisma.category.findUnique({
+    where: { slug },
+    include: { _count: { select: { updates: true } } },
+  });
+  if (!c) return null;
+  return { ...mapCategory(c), updateCount: c._count.updates };
+}
+
+export async function getUpdateBySlug(
+  slug: string,
+  includeDrafts = false
+): Promise<Update | null> {
+  const u = await prisma.update.findUnique({
+    where: { slug },
+    include: UPDATE_INCLUDE,
+  });
+  if (!u) return null;
+  if (!includeDrafts && u.status === "DRAFT") return null;
+  return mapUpdate(u as never);
+}
+
+export async function getRelatedUpdates(
+  slug: string,
+  limit = 3
+): Promise<Update[]> {
+  const current = await prisma.update.findUnique({
+    where: { slug },
+    include: { tags: { include: { tag: true } } },
+  });
+  if (!current) return [];
+
+  const tagIds = current.tags.map((t) => t.tagId);
+  const rows = await prisma.update.findMany({
+    where: {
+      status: "PUBLISHED",
+      slug: { not: slug },
+      OR: [
+        { categoryId: current.categoryId },
+        ...(tagIds.length > 0
+          ? [{ tags: { some: { tagId: { in: tagIds } } } }]
+          : []),
+      ],
+    },
+    include: UPDATE_INCLUDE,
+    orderBy: { publishedAt: "desc" },
+    take: limit,
+  });
+  return rows.map((r) => mapUpdate(r as never));
+}
+
+export async function getAllDownloads(): Promise<DownloadItem[]> {
+  const rows = await prisma.update.findMany({
+    where: { status: "PUBLISHED" },
+    include: UPDATE_INCLUDE,
+    orderBy: { downloads: "desc" },
+  });
+  return rows
+    .filter((r) => r.files && r.files.length > 0)
+    .map((r) => {
+      const f = r.files[0];
+      return {
+        id: `dl-${r.id}`,
+        title: f.originalName || r.title,
+        slug: r.slug,
+        fileType: f.fileType,
+        fileSize: `${Math.max(1, Math.round(f.fileSize / 1024 / 1024))} MB`,
+        downloads: r.downloads,
+        categoryName: r.category?.name ?? "General",
+      };
+    })
+    .sort((a, b) => b.downloads - a.downloads);
 }
 
 export async function getPopularDownloads(limit = 5): Promise<DownloadItem[]> {
@@ -110,8 +237,23 @@ export async function getPopularDownloads(limit = 5): Promise<DownloadItem[]> {
 }
 
 export async function getAllContentTypes() {
-  return getAllContentTypesMerged();
+  // Content types are now derived from the enum + any custom ones found in updates
+  const types = new Set<string>([
+    "ARTICLE", "SOFTWARE", "APK", "VIDEO", "DOCUMENT",
+    "RESOURCE", "TUTORIAL", "ANNOUNCEMENT", "AUDIO",
+  ]);
+  const rows = await prisma.update.findMany({
+    select: { contentType: true },
+    distinct: ["contentType"],
+  });
+  for (const r of rows) types.add(r.contentType);
+  return Array.from(types).map((v) => ({
+    value: v,
+    label: v.replace(/_/g, " "),
+  }));
 }
+
+/* ── Paginated query (used by public listings + admin) ───────── */
 
 export interface PaginatedResult<T> {
   items: T[];
@@ -154,99 +296,57 @@ export async function queryUpdates(
     status,
   } = filters;
 
-  let list = allUpdatesMerged(
-    includeDrafts || status === "DRAFT" || status === "PUBLISHED"
-  );
+  const where: Record<string, unknown> = {};
 
-  if (status) {
-    list = list.filter((u) => (u.status ?? "PUBLISHED") === status);
-  }
-  if (category) list = list.filter((u) => u.categorySlug === category);
-  if (contentType) list = list.filter((u) => u.contentType === contentType);
-  if (tag) list = list.filter((u) => u.tags.includes(tag));
-  if (featured) list = list.filter((u) => u.featured);
-  if (trending) list = list.filter((u) => u.trending);
-  if (editorsPick) list = list.filter((u) => u.editorsPick);
+  if (status) where.status = status;
+  else if (!includeDrafts) where.status = "PUBLISHED";
+
+  if (category) where.category = { slug: category };
+  if (contentType) where.contentType = contentType;
+  if (tag) where.tags = { some: { tag: { slug: tag.toLowerCase() } } };
+  if (featured) where.featured = true;
+  if (trending) where.trending = true;
+  if (editorsPick) where.editorsPick = true;
+
   if (search) {
-    const q = search.toLowerCase().trim();
-    list = list.filter(
-      (u) =>
-        u.title.toLowerCase().includes(q) ||
-        u.excerpt.toLowerCase().includes(q) ||
-        (u.fileName || "").toLowerCase().includes(q) ||
-        u.tags.some((t) => t.toLowerCase().includes(q)) ||
-        u.categoryName.toLowerCase().includes(q)
-    );
+    const q = search.trim();
+    where.OR = [
+      { title: { contains: q, mode: "insensitive" } },
+      { excerpt: { contains: q, mode: "insensitive" } },
+      { tags: { some: { tag: { name: { contains: q, mode: "insensitive" } } } } },
+      { category: { name: { contains: q, mode: "insensitive" } } },
+    ];
   }
 
-  const titleOf = (u: Update) => (u.fileName || u.title).toLowerCase();
+  const orderBy =
+    sort === "popular"
+      ? { views: "desc" as const }
+      : sort === "oldest"
+      ? { publishedAt: "asc" as const }
+      : sort === "az"
+      ? { title: "asc" as const }
+      : sort === "za"
+      ? { title: "desc" as const }
+      : { publishedAt: "desc" as const };
 
-  if (sort === "popular") list.sort((a, b) => b.views - a.views);
-  else if (sort === "oldest")
-    list.sort((a, b) => +new Date(a.publishedAt) - +new Date(b.publishedAt));
-  else if (sort === "az")
-    list.sort((a, b) => titleOf(a).localeCompare(titleOf(b)));
-  else if (sort === "za")
-    list.sort((a, b) => titleOf(b).localeCompare(titleOf(a)));
-  else list.sort((a, b) => +new Date(b.publishedAt) - +new Date(a.publishedAt));
-
-  const total = list.length;
+  const total = await prisma.update.count({ where: where as never });
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const safePage = Math.min(Math.max(1, page), totalPages);
-  const start = (safePage - 1) * pageSize;
-  const items = list.slice(start, start + pageSize);
+  const skip = (safePage - 1) * pageSize;
 
-  return { items, page: safePage, pageSize, total, totalPages };
-}
+  const rows = await prisma.update.findMany({
+    where: where as never,
+    include: UPDATE_INCLUDE,
+    orderBy,
+    skip,
+    take: pageSize,
+  });
 
-export async function getAllCategories(): Promise<Category[]> {
-  return getAllCategoriesMerged().map(categoryWithRealCount);
-}
-
-export async function getCategoryBySlug(slug: string): Promise<Category | null> {
-  const found = getAllCategoriesMerged().find((c) => c.slug === slug);
-  return found ? categoryWithRealCount(found) : null;
-}
-
-export async function getUpdateBySlug(
-  slug: string,
-  includeDrafts = false
-): Promise<Update | null> {
-  return allUpdatesMerged(includeDrafts).find((u) => u.slug === slug) ?? null;
-}
-
-export async function getRelatedUpdates(
-  slug: string,
-  limit = 3
-): Promise<Update[]> {
-  const list = allUpdatesMerged();
-  const current = list.find((u) => u.slug === slug);
-  if (!current) return [];
-  return list
-    .filter((u) => u.slug !== slug)
-    .map((u) => ({
-      update: u,
-      score:
-        (u.categorySlug === current.categorySlug ? 2 : 0) +
-        u.tags.filter((t) => current.tags.includes(t)).length,
-    }))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit)
-    .map((x) => x.update);
-}
-
-export async function getAllDownloads(): Promise<DownloadItem[]> {
-  const visible = allUpdatesMerged();
-  const extra: DownloadItem[] = visible
-    .filter((u) => u.fileType && u.fileSize && u.fileUrl)
-    .map((u) => ({
-      id: `dl-${u.id}`,
-      title: u.fileName || u.title,
-      slug: u.slug,
-      fileType: u.fileType!,
-      fileSize: u.fileSize!,
-      downloads: u.downloads,
-      categoryName: u.categoryName,
-    }));
-  return [...extra, ...baseDownloads].sort((a, b) => b.downloads - a.downloads);
+  return {
+    items: rows.map((r) => mapUpdate(r as never)),
+    page: safePage,
+    pageSize,
+    total,
+    totalPages,
+  };
 }

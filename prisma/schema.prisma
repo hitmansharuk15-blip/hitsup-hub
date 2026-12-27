@@ -28,6 +28,8 @@ enum ContentType {
   RESOURCE
   TUTORIAL
   ANNOUNCEMENT
+  AUDIO
+  MUSIC
 }
 
 enum PublishStatus {

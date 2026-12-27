@@ -1,41 +1,18 @@
-import fs from "fs";
-import path from "path";
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
+import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth/session";
 import { ADMIN_ROLES } from "@/lib/auth/admin";
-import { getAllCategories } from "@/services/updates";
 import { cleanAudioTitle } from "@/lib/utils";
-import type { ContentType, PublishStatus, Update } from "@/types";
-import { broadcastUpdate } from "@/lib/live/bus";
-import { readJsonCached, writeJsonCached } from "@/lib/store/json-cache";
-
-const DATA_DIR = path.join(process.cwd(), "data");
-const UPDATES_FILE = path.join(DATA_DIR, "updates.json");
-const DELETED_FILE = path.join(DATA_DIR, "deleted-updates.json");
 
 const AUDIO_EXTS = new Set(["MP3", "WAV", "M4A", "OGG", "AAC", "FLAC"]);
-
-interface IncomingFile {
-  name: string;
-  url: string;
-  size: number;
-  ext: string;
-}
-
-function readStore(): Update[] {
-  return readJsonCached<Update[]>(UPDATES_FILE, []);
-}
-
-function writeStore(items: Update[]) {
-  writeJsonCached(UPDATES_FILE, items);
-}
 
 function makeSlug(text: string, taken: Set<string>): string {
   const base =
     text
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
-      .replace(/(^-|-$)/g, "") || `song-${Date.now().toString(36)}`;
+      .replace(/(^-|-$)/g, "") || `update-${Date.now().toString(36)}`;
   let slug = base;
   let i = 2;
   while (taken.has(slug)) {
@@ -46,15 +23,16 @@ function makeSlug(text: string, taken: Set<string>): string {
   return slug;
 }
 
-function formatSize(bytes: number): string {
-  if (!bytes || bytes <= 0) return "1 MB";
-  if (bytes >= 1024 * 1024) {
-    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-  }
-  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+function parseSize(str?: string, bytes?: number): number {
+  if (bytes && bytes > 0) return bytes;
+  if (!str) return 1024 * 1024;
+  const m = str.match(/([\d.]+)\s*(MB|KB)/i);
+  if (!m) return 1024 * 1024;
+  const val = parseFloat(m[1]);
+  return m[2].toUpperCase() === "MB"
+    ? Math.round(val * 1024 * 1024)
+    : Math.round(val * 1024);
 }
-
-/* ───────────────────────── POST (create / edit) ───────────────────────── */
 
 export async function POST(request: Request) {
   const session = await getSession();
@@ -65,17 +43,17 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
+
     const title = typeof body.title === "string" ? body.title.trim() : "";
-    const slug =
+    const slugInput =
       typeof body.slug === "string" ? body.slug.trim().toLowerCase() : "";
     const excerpt = typeof body.excerpt === "string" ? body.excerpt.trim() : "";
     const content = typeof body.content === "string" ? body.content.trim() : "";
     const categorySlug =
-      typeof body.categorySlug === "string" ? body.categorySlug : "music";
-    const status: PublishStatus =
-      body.status === "PUBLISHED" ? "PUBLISHED" : "DRAFT";
+      typeof body.categorySlug === "string" ? body.categorySlug : "technology";
+    const status = body.status === "PUBLISHED" ? "PUBLISHED" : "DRAFT";
 
-    if (!title || !slug) {
+    if (!title || !slugInput) {
       return NextResponse.json(
         { error: "Title and slug are required." },
         { status: 400 }
@@ -88,40 +66,43 @@ export async function POST(request: Request) {
       );
     }
 
-    const categories = await getAllCategories();
     const category =
-      categories.find((c) => c.slug === categorySlug) ?? categories[0];
+      (await prisma.category.findUnique({ where: { slug: categorySlug } })) ??
+      (await prisma.category.findFirst({ orderBy: { name: "asc" } }));
 
-    const tags = Array.isArray(body.tags)
-      ? body.tags
-          .map((t: string) => String(t).trim().toLowerCase())
-          .filter(Boolean)
-      : typeof body.tags === "string"
-      ? body.tags
-          .split(",")
-          .map((t: string) => t.trim().toLowerCase())
-          .filter(Boolean)
-      : [];
+    if (!category) {
+      return NextResponse.json({ error: "Category not found." }, { status: 400 });
+    }
 
-    const initials = session.user.name
-      .split(" ")
-      .map((p) => p[0])
-      .join("")
-      .slice(0, 2)
-      .toUpperCase();
+    let author =
+      (await prisma.user.findUnique({ where: { email: session.user.email } })) ??
+      (await prisma.user.findFirst({ where: { email: "admin@hitsup.local" } }));
 
-    const existing = readStore();
-    const incomingFiles: IncomingFile[] = Array.isArray(body.files)
+    if (!author) {
+      author = await prisma.user.create({
+        data: {
+          id: "usr_admin",
+          name: session.user.name || "Hitsup Admin",
+          email: session.user.email || "admin@hitsup.local",
+          role: "SUPER_ADMIN",
+        },
+      });
+    }
+
+    const incomingFiles: {
+      name: string;
+      url: string;
+      size?: number;
+      ext?: string;
+    }[] = Array.isArray(body.files)
       ? body.files
       : body.fileUrl
       ? [
           {
-            name:
-              body.fileName ||
-              `${slug}.${(body.fileType || "mp3").toLowerCase()}`,
+            name: body.fileName || `${slugInput}.${(body.fileType || "file").toLowerCase()}`,
             url: body.fileUrl,
-            size: 0,
-            ext: (body.fileType || "MP3").toUpperCase(),
+            size: body.fileSize ? parseSize(body.fileSize) : undefined,
+            ext: (body.fileType || "FILE").toUpperCase(),
           },
         ]
       : [];
@@ -130,63 +111,67 @@ export async function POST(request: Request) {
       AUDIO_EXTS.has((f.ext || "").toUpperCase())
     );
 
-    // Multiple audio files → save each song as its own record
-    const shouldSplitAudio = audioFiles.length > 1;
+    const existingRows = await prisma.update.findMany({ select: { slug: true } });
+    const takenSlugs = new Set(existingRows.map((r) => r.slug));
 
-    if (shouldSplitAudio) {
-      const filtered = existing.filter((u) => u.slug !== slug);
-      const takenSlugs = new Set(filtered.map((u) => u.slug));
-      const nowIso = new Date().toISOString();
+    /* Multiple audio files → create one song record per file */
+    if (audioFiles.length > 1) {
+      const createdIds: string[] = [];
+      const now = new Date();
+      const baseExcerpt = excerpt || `${category.name} audio`;
+      const baseContent = content || excerpt || baseExcerpt;
 
-      const created: Update[] = audioFiles.map((f, idx) => {
-        const songTitle = cleanAudioTitle(f.name, `Track ${idx + 1}`);
+      for (const f of audioFiles) {
+        const songTitle = cleanAudioTitle(f.name, "Untitled Song");
         const songSlug = makeSlug(songTitle, takenSlugs);
+        const fileType = (f.ext || "MP3").toUpperCase();
+        const fileSizeBytes = f.size || parseSize(undefined, f.size);
 
-        return {
-          id: `u_${Date.now().toString(36)}_${idx}_${Math.random()
-            .toString(36)
-            .slice(2, 5)}`,
-          title: songTitle,
-          slug: songSlug,
-          excerpt: excerpt || `${songTitle} — ${category.name} song`,
-          content: content || excerpt || songTitle,
-          contentType: "AUDIO",
-          categorySlug: category.slug,
-          categoryName: category.name,
-          tags: tags.length > 0 ? tags : ["music", "audio"],
-          publishedAt: nowIso,
-          author: {
-            name: session.user.name,
-            avatarInitials: initials || "AD",
+        const created = await prisma.update.create({
+          data: {
+            title: songTitle,
+            slug: songSlug,
+            excerpt: baseExcerpt,
+            content: baseContent,
+            contentType: "AUDIO",
+            status,
+            categoryId: category.id,
+            authorId: author.id,
+            fileType,
+            fileSize: `${Math.max(1, Math.round(fileSizeBytes / 1024 / 1024))} MB`,
+            publishedAt: now,
+            featured: Boolean(body.featured),
+            trending: Boolean(body.trending),
+            editorsPick: Boolean(body.editorsPick),
+            files: {
+              create: {
+                storageKey: f.url,
+                originalName: f.name,
+                mimeType: "audio/mpeg",
+                fileType,
+                fileSize: fileSizeBytes,
+                isPublic: true,
+                virusScanStatus: "CLEAN",
+              },
+            },
           },
-          featured: Boolean(body.featured),
-          trending: Boolean(body.trending),
-          editorsPick: Boolean(body.editorsPick),
-          views: 0,
-          downloads: 0,
-          fileType: (f.ext || "MP3").toUpperCase(),
-          fileSize: formatSize(f.size),
-          fileName: f.name,
-          fileUrl: f.url,
-          status,
-        };
-      });
+        });
+        createdIds.push(created.id);
+      }
 
-      writeStore([...created, ...filtered]);
-      broadcastUpdate();
+      revalidatePath("/updates");
+      revalidatePath("/categories");
+      revalidatePath(`/categories/${category.slug}`);
+      revalidatePath("/admin/updates");
 
       return NextResponse.json(
-        { update: created[0], updates: created, count: created.length },
+        { count: createdIds.length, ids: createdIds },
         { status: 201 }
       );
     }
 
-    // Single update save
+    /* Single update */
     const primaryFile = incomingFiles[0];
-    const existingIndex = body.id
-      ? existing.findIndex((u) => u.id === body.id)
-      : existing.findIndex((u) => u.slug === slug);
-
     const isAudio =
       AUDIO_EXTS.has((primaryFile?.ext || body.fileType || "").toUpperCase()) ||
       String(body.contentType || "").toUpperCase().includes("AUDIO");
@@ -195,59 +180,107 @@ export async function POST(request: Request) {
       ? cleanAudioTitle(primaryFile?.name || title, title)
       : title;
 
-    const record: Update = {
-      id: body.id || `u_${Date.now().toString(36)}`,
+    const slug = slugInput;
+    const existing = await prisma.update.findUnique({ where: { slug } });
+
+    const tags: string[] = Array.isArray(body.tags)
+      ? body.tags.map((t: string) => String(t).trim()).filter(Boolean)
+      : typeof body.tags === "string"
+      ? body.tags.split(",").map((t: string) => t.trim()).filter(Boolean)
+      : [];
+
+    const data = {
       title: finalTitle,
       slug,
       excerpt: excerpt || `${finalTitle} — ${category.name}`,
       content: content || excerpt || finalTitle,
-      contentType: (isAudio
-        ? "AUDIO"
-        : body.contentType || "ARTICLE") as ContentType,
-      categorySlug: category.slug,
-      categoryName: category.name,
-      tags,
+      contentType: (isAudio ? "AUDIO" : body.contentType || "ARTICLE") as never,
+      status: status as never,
+      categoryId: category.id,
+      authorId: author.id,
+      thumbnailUrl: body.thumbnailUrl || undefined,
       version: body.version || undefined,
       platform: body.platform || undefined,
-      publishedAt: new Date().toISOString(),
-      author: { name: session.user.name, avatarInitials: initials || "AD" },
+      fileType: primaryFile?.ext || body.fileType || undefined,
+      fileSize: primaryFile
+        ? `${Math.max(1, Math.round((primaryFile.size || 1024 * 1024) / 1024 / 1024))} MB`
+        : body.fileSize || undefined,
       featured: Boolean(body.featured),
       trending: Boolean(body.trending),
       editorsPick: Boolean(body.editorsPick),
-      views: 0,
-      downloads: 0,
-      fileType: primaryFile?.ext || body.fileType || undefined,
-      fileSize: primaryFile?.size
-        ? formatSize(primaryFile.size)
-        : body.fileSize || undefined,
-      fileName: primaryFile?.name || body.fileName || undefined,
-      thumbnailUrl: body.thumbnailUrl || undefined,
-      fileUrl: primaryFile?.url || body.fileUrl || undefined,
-      status,
+      publishedAt: new Date(),
     };
 
-    if (existingIndex >= 0) {
-      record.views = existing[existingIndex].views;
-      record.downloads = existing[existingIndex].downloads;
-      existing[existingIndex] = record;
-      writeStore(existing);
+    let savedId: string;
+
+    if (existing) {
+      const updated = await prisma.update.update({
+        where: { id: existing.id },
+        data,
+      });
+      savedId = updated.id;
     } else {
-      existing.unshift(record);
-      writeStore(existing);
+      const created = await prisma.update.create({ data });
+      savedId = created.id;
     }
 
-    broadcastUpdate();
+    // Replace files for this update
+    await prisma.updateFile.deleteMany({ where: { updateId: savedId } });
 
-    return NextResponse.json({ update: record, count: 1 }, { status: 201 });
-  } catch {
+    for (const f of incomingFiles) {
+      const fileType = (f.ext || body.fileType || "FILE").toUpperCase();
+      const fileSizeBytes = f.size || parseSize(body.fileSize);
+
+      await prisma.updateFile.create({
+        data: {
+          updateId: savedId,
+          storageKey: f.url,
+          originalName: f.name,
+          mimeType: fileType === "PDF" ? "application/pdf" : "application/octet-stream",
+          fileType,
+          fileSize: fileSizeBytes,
+          isPublic: true,
+          virusScanStatus: "CLEAN",
+        },
+      });
+    }
+
+    // Tags
+    await prisma.updateTag.deleteMany({ where: { updateId: savedId } });
+    for (const tName of tags) {
+      const slugTag = tName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/(^-|-$)/g, "");
+      if (!slugTag) continue;
+
+      const tag = await prisma.tag.upsert({
+        where: { slug: slugTag },
+        update: {},
+        create: { name: tName, slug: slugTag },
+      });
+      await prisma.updateTag.create({
+        data: { updateId: savedId, tagId: tag.id },
+      });
+    }
+
+    revalidatePath("/updates");
+    revalidatePath("/categories");
+    revalidatePath(`/categories/${category.slug}`);
+    revalidatePath(`/updates/${slug}`);
+    revalidatePath("/admin/updates");
+
+    return NextResponse.json({ updateId: savedId, count: 1 }, { status: 201 });
+  } catch (err: unknown) {
     return NextResponse.json(
-      { error: "Could not save update." },
+      {
+        error:
+          err instanceof Error ? err.message : "Could not save update.",
+      },
       { status: 500 }
     );
   }
 }
-
-/* ───────────────────────── DELETE (remove update/draft) ───────────────────────── */
 
 export async function DELETE(request: Request) {
   const session = await getSession();
@@ -268,50 +301,34 @@ export async function DELETE(request: Request) {
       );
     }
 
-    const existing = readStore();
-
-    const target = existing.find(
-      (u) => (slug && u.slug === slug) || (id && u.id === id)
-    );
-
-    const remaining = existing.filter(
-      (u) => !((slug && u.slug === slug) || (id && u.id === id))
-    );
+    const target = await prisma.update.findFirst({
+      where: {
+        OR: [
+          ...(slug ? [{ slug }] : []),
+          ...(id ? [{ id }] : []),
+        ],
+      },
+    });
 
     if (target) {
-      writeStore(remaining);
+      await prisma.update.delete({ where: { id: target.id } });
 
-      // Remove uploaded files from public/uploads if present
-      const pathsToRemove = [target.thumbnailUrl, target.fileUrl].filter(
-        (p): p is string => Boolean(p && p.startsWith("/uploads/"))
-      );
+      revalidatePath("/updates");
+      revalidatePath("/categories");
+      revalidatePath(`/categories/${target.categoryId}`);
+      revalidatePath(`/updates/${target.slug}`);
+      revalidatePath("/admin/updates");
 
-      for (const rel of pathsToRemove) {
-        const abs = path.join(
-          process.cwd(),
-          "public",
-          rel.replace(/^\//, "")
-        );
-        try {
-          if (fs.existsSync(abs)) fs.unlinkSync(abs);
-        } catch {
-          // ignore file removal errors
-        }
-      }
-    } else if (slug) {
-      // Built-in fixture (u1..u9) — mark slug as deleted so it's hidden everywhere
-      const prev = readJsonCached<string[]>(DELETED_FILE, []);
-      if (!prev.some((s) => s.toLowerCase() === slug)) {
-        writeJsonCached(DELETED_FILE, [...prev, slug]);
-      }
+      return NextResponse.json({ ok: true, deletedSlug: target.slug });
     }
 
-    broadcastUpdate();
-
     return NextResponse.json({ ok: true, deletedSlug: slug || id });
-  } catch {
+  } catch (err: unknown) {
     return NextResponse.json(
-      { error: "Could not delete update." },
+      {
+        error:
+          err instanceof Error ? err.message : "Could not delete update.",
+      },
       { status: 500 }
     );
   }

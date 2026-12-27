@@ -1,23 +1,9 @@
-import path from "path";
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
+import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth/session";
 import { ADMIN_ROLES } from "@/lib/auth/admin";
-import { getAllCategories } from "@/services/updates";
 import { cleanAudioTitle } from "@/lib/utils";
-import type { Update } from "@/types";
-import { broadcastUpdate } from "@/lib/live/bus";
-import { readJsonCached, writeJsonCached } from "@/lib/store/json-cache";
-
-const DATA_DIR = path.join(process.cwd(), "data");
-const UPDATES_FILE = path.join(DATA_DIR, "updates.json");
-
-function readStore(): Update[] {
-  return readJsonCached<Update[]>(UPDATES_FILE, []);
-}
-
-function writeStore(items: Update[]) {
-  writeJsonCached(UPDATES_FILE, items);
-}
 
 function makeSlug(text: string, taken: Set<string>): string {
   const base =
@@ -52,24 +38,37 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "No songs to upload." }, { status: 400 });
     }
 
-    const categories = await getAllCategories();
-    const category =
-      categories.find((c) => c.slug === categorySlug) ??
-      categories.find((c) => c.slug === "music") ??
-      categories[0];
+    let category = await prisma.category.findUnique({
+      where: { slug: categorySlug },
+    });
 
-    const existing = readStore();
+    if (!category) {
+      category =
+        (await prisma.category.findUnique({ where: { slug: "music" } })) ??
+        (await prisma.category.findFirst({ orderBy: { name: "asc" } }));
+    }
+
+    if (!category) {
+      return NextResponse.json({ error: "No category found." }, { status: 400 });
+    }
+
+    const author =
+      (await prisma.user.findUnique({ where: { email: session.user.email } })) ??
+      (await prisma.user.findFirst({ where: { email: "admin@hitsup.local" } })) ??
+      (await prisma.user.create({
+        data: {
+          id: "usr_admin",
+          name: session.user.name || "Hitsup Admin",
+          email: session.user.email || "admin@hitsup.local",
+          role: "SUPER_ADMIN",
+        },
+      }));
+
+    const existing = await prisma.update.findMany({ select: { slug: true } });
     const takenSlugs = new Set(existing.map((u) => u.slug));
 
-    const initials = session.user.name
-      .split(" ")
-      .map((p) => p[0])
-      .join("")
-      .slice(0, 2)
-      .toUpperCase();
-
-    const nowIso = new Date().toISOString();
-    const created: Update[] = [];
+    const createdIds: string[] = [];
+    const now = new Date();
 
     for (const item of songs) {
       const fileName = String(item.fileName || "song.mp3");
@@ -79,46 +78,71 @@ export async function POST(request: Request) {
       );
       const slug = makeSlug(title, takenSlugs);
 
-      const record: Update = {
-        id: `u_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
-        title,
-        slug,
-        excerpt: String(item.excerpt || `${title} — audio track`),
-        content: String(item.excerpt || title),
-        contentType: "AUDIO",
-        categorySlug: category.slug,
-        categoryName: category.name,
-        tags: ["music", "audio"],
-        publishedAt: nowIso,
-        author: { name: session.user.name, avatarInitials: initials || "AD" },
-        featured: Boolean(item.featured),
-        trending: Boolean(item.trending),
-        editorsPick: false,
-        views: 0,
-        downloads: 0,
-        fileType: String(item.fileType || "MP3").toUpperCase(),
-        fileSize: String(item.fileSize || "1 MB"),
-        fileName,
-        fileUrl: String(item.fileUrl),
-        status: "PUBLISHED",
-      };
+      const fileType = String(item.fileType || "MP3").toUpperCase();
+      const fileSizeStr = String(item.fileSize || "1 MB");
+      const numericSize = (() => {
+        const m = fileSizeStr.match(/([\d.]+)\s*(MB|KB)/i);
+        if (!m) return 1024 * 1024;
+        const val = parseFloat(m[1]);
+        return m[2].toUpperCase() === "MB"
+          ? Math.round(val * 1024 * 1024)
+          : Math.round(val * 1024);
+      })();
 
-      created.push(record);
+      const created = await prisma.update.create({
+        data: {
+          title,
+          slug,
+          excerpt: String(item.excerpt || `${title} — audio track`),
+          content: String(item.excerpt || title),
+          contentType: "AUDIO",
+          status: "PUBLISHED",
+          categoryId: category.id,
+          authorId: author.id,
+          fileType,
+          fileSize: fileSizeStr,
+          publishedAt: now,
+          views: 0,
+          downloads: 0,
+          featured: Boolean(item.featured),
+          trending: Boolean(item.trending),
+          editorsPick: false,
+          files: {
+            create: {
+              storageKey: String(item.fileUrl),
+              originalName: fileName,
+              mimeType: "audio/mpeg",
+              fileType,
+              fileSize: numericSize,
+              isPublic: true,
+              virusScanStatus: "CLEAN",
+            },
+          },
+        },
+      });
+
+      createdIds.push(created.id);
     }
 
-    // Add new songs line by line at the top
-    writeStore([...created.reverse(), ...existing]);
-
-    // Notify all open public pages to refresh instantly (no manual reload)
-    broadcastUpdate();
+    revalidatePath("/updates");
+    revalidatePath("/categories");
+    revalidatePath(`/categories/${category.slug}`);
+    revalidatePath("/admin/updates");
+    revalidatePath("/admin/updates/new");
+    revalidatePath("/admin/add-music");
 
     return NextResponse.json(
-      { count: created.length, updates: created },
+      { count: createdIds.length, ids: createdIds },
       { status: 201 }
     );
-  } catch {
+  } catch (err: unknown) {
     return NextResponse.json(
-      { error: "Could not save songs." },
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : "Could not save songs to database.",
+      },
       { status: 500 }
     );
   }
