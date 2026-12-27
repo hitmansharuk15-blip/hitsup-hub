@@ -5,7 +5,9 @@ import { Button } from "@/components/ui/button";
 import { formatCompact, formatDate } from "@/lib/utils";
 import type { Update } from "@/types";
 
-export function FeaturedShowcase({ update }: { update: Update }) {
+export function FeaturedShowcase({ update }: { update: Update | null }) {
+  if (!update) return null;
+
   return (
     <section className="container-tight py-12 sm:py-16">
       <div className="mb-6 flex items-end justify-between gap-4 sm:mb-8">
