@@ -1,8 +1,6 @@
 import { PrismaClient } from "../generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 
-// Use Session Pooler (5432) for driver-adapter pg on Vercel.
-// Transaction Pooler (6543) can fail with prepared statement issues.
 const connectionString =
   process.env.DIRECT_URL || process.env.DATABASE_URL!;
 
