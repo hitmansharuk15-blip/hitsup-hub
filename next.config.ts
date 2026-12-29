@@ -14,8 +14,7 @@ const nextConfig: NextConfig = {
     "*.trycloudflare.com",
   ],
   outputFileTracingIncludes: {
-    "/api/**": ["./data/users.json"],
-    "/admin/**": ["./data/users.json"],
+    "/**": ["./generated/prisma/**", "./data/users.json"],
   },
   async headers() {
     return [
