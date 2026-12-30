@@ -3,7 +3,13 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowRight, Check, Music, Trash2, UploadCloud } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  Music,
+  Trash2,
+  UploadCloud,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cleanAudioTitle } from "@/lib/utils";
@@ -71,38 +77,6 @@ export function MultiSongUploader({
     });
   }
 
-  async function uploadOneFile(file: File) {
-    const metaRes = await fetch(
-      `/api/upload-url?fileName=${encodeURIComponent(file.name)}`
-    );
-    const meta = await metaRes.json();
-    if (!metaRes.ok) {
-      throw new Error(meta.error || "Could not get upload URL");
-    }
-
-    const putRes = await fetch(meta.signedUrl, {
-      method: "PUT",
-      headers: {
-        "Content-Type": file.type || "application/octet-stream",
-        "x-upsert": "true",
-      },
-      body: file,
-    });
-
-    if (!putRes.ok) {
-      throw new Error(`Supabase upload failed (${putRes.status})`);
-    }
-
-    const ext = (file.name.split(".").pop() || "").toLowerCase();
-    return {
-      name: file.name,
-      url: meta.publicUrl,
-      size: file.size,
-      type: file.type || "application/octet-stream",
-      ext: ext.toUpperCase(),
-    };
-  }
-
   async function uploadAll() {
     if (songs.length === 0) {
       setError("Add at least one song first.");
@@ -113,18 +87,27 @@ export function MultiSongUploader({
     setUploading(true);
 
     try {
+      const fd = new FormData();
+      for (const s of songs) {
+        fd.append("files", s.file);
+      }
+
+      const uploadRes = await fetch("/api/upload", { method: "POST", body: fd });
+      const uploadData = await uploadRes.json();
+
+      if (!uploadRes.ok) {
+        setError(uploadData.error || "File upload failed.");
+        setUploading(false);
+        return;
+      }
+
       const uploadedFiles: {
         name: string;
         url: string;
         size: number;
         type: string;
         ext: string;
-      }[] = [];
-
-      for (const s of songs) {
-        const uploaded = await uploadOneFile(s.file);
-        uploadedFiles.push(uploaded);
-      }
+      }[] = uploadData.files || [];
 
       const payloadSongs = uploadedFiles.map((uf, idx) => {
         const pending = songs[idx];
@@ -154,7 +137,9 @@ export function MultiSongUploader({
       const bulkData = await bulkRes.json();
 
       if (!bulkRes.ok) {
-        throw new Error(bulkData.error || "Could not save songs.");
+        setError(bulkData.error || "Could not save songs.");
+        setUploading(false);
+        return;
       }
 
       songs.forEach((s) => URL.revokeObjectURL(s.previewUrl));
@@ -163,12 +148,8 @@ export function MultiSongUploader({
         `Added ${bulkData.count} song${bulkData.count === 1 ? "" : "s"} to "/${categorySlug}" successfully!`
       );
       router.refresh();
-    } catch (err: unknown) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Upload failed. Check connection and try again."
-      );
+    } catch {
+      setError("Network error while uploading songs.");
     } finally {
       setUploading(false);
     }
@@ -185,8 +166,7 @@ export function MultiSongUploader({
             Multi-Song Upload (Music Folder)
           </h2>
           <p className="mt-1 text-xs text-slate-500">
-            Select 1 or more MP3 files to upload into a music category — added
-            line by line with play &amp; download options.
+            Select 1 or more MP3 files to upload into a music category — added line by line with play &amp; download options.
           </p>
         </div>
 
@@ -197,7 +177,7 @@ export function MultiSongUploader({
           <select
             value={categorySlug}
             onChange={(e) => setCategorySlug(e.target.value)}
-            className="h-10 rounded-xl border border-border bg-white px-3 text-base font-semibold text-navy focus:border-electric focus:outline-none sm:text-sm"
+            className="h-10 rounded-xl border border-border bg-white px-3 text-base sm:text-sm font-semibold text-navy focus:border-electric focus:outline-none"
           >
             {categories.map((c) => (
               <option key={c.slug} value={c.slug}>

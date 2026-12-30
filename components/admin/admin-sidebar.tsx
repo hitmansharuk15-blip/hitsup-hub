@@ -10,7 +10,6 @@ import {
   FileText,
   Folder,
   Image as ImageIcon,
-  Inbox,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -28,7 +27,6 @@ const navItems = [
   { href: "/admin/updates", label: "Manage Updates", icon: FileText, exact: true },
   { href: "/admin/updates/new", label: "Create New Update", icon: Plus, exact: true },
   { href: "/admin/add-music", label: "Add Music", icon: Music, exact: false },
-  { href: "/admin/messages", label: "Messages", icon: Inbox, exact: false },
   { href: "/admin/categories", label: "Categories", icon: Folder, exact: false },
   { href: "/admin/media", label: "Media Library", icon: ImageIcon, exact: false },
   { href: "/admin/users", label: "User Management", icon: Users, exact: false },
@@ -61,6 +59,7 @@ export function AdminSidebar({
 
   return (
     <>
+      {/* Mobile top bar button */}
       <button
         type="button"
         onClick={() => setOpen(true)}
@@ -70,6 +69,7 @@ export function AdminSidebar({
         <Menu className="h-5 w-5" />
       </button>
 
+      {/* Mobile backdrop */}
       {open && (
         <div
           className="fixed inset-0 z-40 bg-navy/40 backdrop-blur-sm lg:hidden"
@@ -77,6 +77,7 @@ export function AdminSidebar({
         />
       )}
 
+      {/* Sidebar */}
       <aside
         className={cn(
           "fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col bg-navy text-white transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0",
