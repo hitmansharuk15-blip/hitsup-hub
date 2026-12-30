@@ -1,49 +1,40 @@
-import path from "path";
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { prisma } from "@/lib/prisma";
+import { getSession } from "@/lib/auth/session";
+import { ADMIN_ROLES } from "@/lib/auth/admin";
+import { broadcastUpdate } from "@/lib/live/bus";
 import type { Category, ContentTypeOption } from "@/types";
-import { readJsonCached, writeJsonCached } from "@/lib/store/json-cache";
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const CATEGORIES_FILE = path.join(DATA_DIR, "categories.json");
-const CONTENT_TYPES_FILE = path.join(DATA_DIR, "content-types.json");
+const VALID_CONTENT_TYPES = new Set<string>([
+  "ARTICLE",
+  "SOFTWARE",
+  "APK",
+  "VIDEO",
+  "DOCUMENT",
+  "RESOURCE",
+  "TUTORIAL",
+  "ANNOUNCEMENT",
+  "AUDIO",
+  "MUSIC",
+]);
 
-export const BASE_CATEGORIES: Category[] = [
-  { id: "c1", name: "Technology",   slug: "technology",   description: "Deep dives into the tech shaping tomorrow.", icon: "Cpu",           color: "electric", updateCount: 128 },
-  { id: "c2", name: "Software",     slug: "software",     description: "Tools, utilities and desktop releases.",     icon: "AppWindow",     color: "navy",     updateCount: 96 },
-  { id: "c3", name: "Android Apps", slug: "android-apps", description: "Verified APKs and mobile builds.",           icon: "Smartphone",    color: "emerald",  updateCount: 74 },
-  { id: "c4", name: "Gaming",       slug: "gaming",       description: "Patches, mods and game guides.",             icon: "Gamepad2",      color: "electric", updateCount: 61 },
-  { id: "c5", name: "Education",    slug: "education",    description: "Notes, papers and learning kits.",           icon: "GraduationCap", color: "navy",     updateCount: 45 },
-  { id: "c6", name: "Videos",       slug: "videos",       description: "Tutorials and screencasts.",                 icon: "PlayCircle",    color: "emerald",  updateCount: 32 },
-];
-
-export const BASE_CONTENT_TYPES: ContentTypeOption[] = [
-  { value: "ARTICLE", label: "Article" },
-  { value: "SOFTWARE", label: "Software" },
-  { value: "APK", label: "Android APK" },
-  { value: "VIDEO", label: "Video" },
-  { value: "DOCUMENT", label: "Document" },
-  { value: "RESOURCE", label: "Resource" },
-  { value: "TUTORIAL", label: "Tutorial" },
-  { value: "ANNOUNCEMENT", label: "Announcement" },
-];
-
-export function readCustomCategories(): Category[] {
-  return readJsonCached<Category[]>(CATEGORIES_FILE, []);
+async function ensureAdmin() {
+  const session = await getSession();
+  const allowed = ADMIN_ROLES as readonly string[];
+  if (!session || !allowed.includes(session.user.role)) {
+    return false;
+  }
+  return true;
 }
 
-export function getAllCategoriesMerged(): Category[] {
-  const custom = readCustomCategories();
-  const map = new Map<string, Category>();
-  for (const c of BASE_CATEGORIES) map.set(c.slug, c);
-  for (const c of custom) map.set(c.slug, c);
-  return Array.from(map.values());
-}
-
-export function addCustomCategory(input: {
+export async function createCategoryAction(input: {
   name: string;
   description?: string;
-  icon?: string;
-  color?: string;
-}): { category?: Category; error?: string } {
+}): Promise<{ category?: Category; error?: string }> {
+  if (!(await ensureAdmin())) return { error: "Unauthorized." };
+
   const name = input.name.trim();
   if (!name) return { error: "Category name is required." };
 
@@ -54,43 +45,61 @@ export function addCustomCategory(input: {
 
   if (!slug) return { error: "Invalid category name." };
 
-  const all = getAllCategoriesMerged();
-  if (all.some((c) => c.slug === slug)) {
-    return { error: "A category with this name already exists." };
+  try {
+    const existing = await prisma.category.findFirst({
+      where: {
+        OR: [{ slug }, { name }],
+      },
+    });
+
+    if (existing) {
+      return { error: "A category with this name already exists." };
+    }
+
+    const created = await prisma.category.create({
+      data: {
+        name,
+        slug,
+        description:
+          input.description?.trim() || `${name} updates and resources.`,
+        icon: "Folder",
+        color: "electric",
+      },
+    });
+
+    const category: Category = {
+      id: created.id,
+      name: created.name,
+      slug: created.slug,
+      description: created.description,
+      icon: created.icon,
+      color: created.color,
+      updateCount: 0,
+    };
+
+    revalidatePath("/admin/categories");
+    revalidatePath("/admin/updates/new");
+    revalidatePath("/admin/updates");
+    revalidatePath("/categories");
+    revalidatePath("/updates");
+    revalidatePath("/");
+
+    broadcastUpdate();
+
+    return { category };
+  } catch (err: unknown) {
+    return {
+      error:
+        err instanceof Error ? err.message : "Could not add category.",
+    };
   }
-
-  const record: Category = {
-    id: `cat_${Date.now().toString(36)}`,
-    name,
-    slug,
-    description: input.description?.trim() || `${name} updates and resources.`,
-    icon: input.icon || "Folder",
-    color: input.color || "electric",
-    updateCount: 0,
-  };
-
-  const custom = readCustomCategories();
-  custom.push(record);
-  writeJsonCached(CATEGORIES_FILE, custom);
-
-  return { category: record };
 }
 
-export function readCustomContentTypes(): ContentTypeOption[] {
-  return readJsonCached<ContentTypeOption[]>(CONTENT_TYPES_FILE, []);
-}
-
-export function getAllContentTypesMerged(): ContentTypeOption[] {
-  const custom = readCustomContentTypes();
-  const map = new Map<string, ContentTypeOption>();
-  for (const t of BASE_CONTENT_TYPES) map.set(t.value, t);
-  for (const t of custom) map.set(t.value, t);
-  return Array.from(map.values());
-}
-
-export function addCustomContentType(input: {
+export async function createContentTypeAction(input: {
   label: string;
-}): { contentType?: ContentTypeOption; error?: string } {
+}): Promise<{ contentType?: ContentTypeOption; error?: string }> {
+  if (!(await ensureAdmin())) return { error: "Unauthorized." };
+
   const label = input.label.trim();
   if (!label) return { error: "Content type label is required." };
 
@@ -101,15 +110,24 @@ export function addCustomContentType(input: {
 
   if (!value) return { error: "Invalid content type." };
 
-  const all = getAllContentTypesMerged();
-  if (all.some((t) => t.value === value)) {
-    return { error: "This content type already exists." };
+  // Prisma uses a strict Postgres enum for ContentType.
+  // Allow only the built-in values that exist in the database enum.
+  if (!VALID_CONTENT_TYPES.has(value)) {
+    return {
+      error:
+        "Custom content types are not supported in the cloud database yet. Please use one of the built-in types: Article, Software, APK, Video, Document, Resource, Tutorial, Announcement, Audio, Music.",
+    };
   }
 
-  const record: ContentTypeOption = { value, label };
-  const custom = readCustomContentTypes();
-  custom.push(record);
-  writeJsonCached(CONTENT_TYPES_FILE, custom);
+  const prettyLabel = label
+    .split(/[\s_-]+/)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join(" ");
 
-  return { contentType: record };
+  return {
+    contentType: {
+      value,
+      label: prettyLabel,
+    },
+  };
 }
