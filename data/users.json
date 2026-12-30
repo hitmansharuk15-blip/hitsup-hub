@@ -2,8 +2,8 @@
   {
     "id": "usr_admin",
     "name": "Hitsup Admin",
-    "email": "admin@hitsup.local",
-    "passwordHash": "60939d53ed9bc95020f125280cdfebfd:d9dca45ac091a2ca96fb0f72ae7a592e9b6e3fa8d230961ca56d91dbc82d3ee77f37a7b4bd1318da9317c0dfa33c02e682a19fdbd49649993797bb7e8d784494",
+    "email": "sharuk1501@gmail.com",
+    "passwordHash": "8ff8477c049161ae020c2c8907c42131:9184e6f49e3fc3284af25a76796ad57288c3a035871a83da18bd98f3058802fa2782c60a81dc1bd7f3a4e5aee62602a98a78180dac9de8c08d086568bcaf4744",
     "role": "SUPER_ADMIN",
     "createdAt": "2026-12-24T15:18:37.402Z"
   },
