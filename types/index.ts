@@ -54,6 +54,7 @@ export interface Update {
   thumbnailUrl?: string;
   fileUrl?: string;
   status?: PublishStatus;
+  categoryParentSlug?: string | null;
 }
 
 export interface DownloadItem {

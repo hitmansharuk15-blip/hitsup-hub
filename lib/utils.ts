@@ -72,3 +72,9 @@ export function isAudioType(contentType?: string, fileType?: string): boolean {
     ct.includes("MUSIC")
   );
 }
+/** Build nested category URL: parent child → /categories/music/tamil-music */
+export function categoryHref(slug: string, parentSlug?: string | null): string {
+  return parentSlug
+    ? `/categories/${parentSlug}/${slug}`
+    : `/categories/${slug}`;
+}

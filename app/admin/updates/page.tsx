@@ -4,6 +4,7 @@ import { getAllCategories, queryUpdates } from "@/services/updates";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DeleteUpdateButton } from "@/components/admin/delete-update-button";
+import { categoryHref } from "@/lib/utils";
 import { formatCompact, formatDate } from "@/lib/utils";
 
 export const instant = false;
@@ -239,7 +240,7 @@ export default async function AdminUpdatesPage({
                       </td>
 
                       <td className="px-5 py-3.5">
-                        <Link href={`/categories/${u.categorySlug}`}>
+                       <Link href={categoryHref(u.categorySlug, u.categoryParentSlug)}>
                           <Badge tone="electric">{u.categoryName}</Badge>
                         </Link>
                       </td>

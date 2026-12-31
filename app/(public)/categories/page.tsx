@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { categoryHref } from "@/lib/utils";
 import {
   ArrowRight,
   Clock,
@@ -100,9 +101,9 @@ export default async function CategoriesPage() {
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       {subfolders.map((sub) => (
-                        <Link
-                          key={sub.slug}
-                          href={`/categories/${sub.slug}`}
+                       <Link
+  key={sub.slug}
+  href={categoryHref(sub.slug, sub.parentSlug ?? c.slug)}
                           className="inline-flex items-center gap-1 rounded-full border border-purple-200 bg-purple-50 px-2.5 py-1 text-[11px] font-semibold text-purple-700 transition-colors hover:bg-purple-100"
                         >
                           ↳ {sub.name} ({sub.updateCount})

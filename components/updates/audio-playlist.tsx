@@ -25,12 +25,16 @@ function formatTime(sec: number) {
 export function AudioPlaylist({
   updates,
   categorySlug,
+  categoryPath,
   currentSort = "latest",
 }: {
   updates: Update[];
   categorySlug: string;
+  /** Full path for this category, e.g. /categories/music/tamil-music */
+  categoryPath?: string;
   currentSort?: SortKey;
 }) {
+  const baseCategoryPath = categoryPath ?? `/categories/${categorySlug}`;
   const audioRef = useRef<HTMLAudioElement>(null);
   const [activeSlug, setActiveSlug] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -149,14 +153,14 @@ export function AudioPlaylist({
               key={opt.key}
               href={
                 opt.key === "latest"
-                  ? `/categories/${categorySlug}`
-                  : `/categories/${categorySlug}?sort=${opt.key}`
+                  ? baseCategoryPath
+                  : `${baseCategoryPath}?sort=${opt.key}`
               }
               onClick={() => setLocalSort(opt.key)}
               className={cn(
                 "rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
-                (localSort === opt.key ||
-                  (opt.key === "popular" && localSort === "plays"))
+                localSort === opt.key ||
+                  (opt.key === "popular" && localSort === "plays")
                   ? "bg-navy text-white"
                   : "border border-border bg-white text-slate-600 hover:border-electric/40 hover:text-electric"
               )}
@@ -198,14 +202,19 @@ export function AudioPlaylist({
               <input
                 type="range"
                 min={0}
-                max={duration || 0}
+                max={duration > 0 ? duration : 100}
                 step={0.1}
-                value={currentTime}
+                value={duration > 0 ? currentTime : 0}
+                disabled={duration <= 0}
                 onChange={(e) => seek(Number(e.target.value))}
+                onInput={(e) =>
+                  seek(Number((e.target as HTMLInputElement).value))
+                }
                 aria-label="Seek"
-                className="h-2 flex-1 cursor-pointer appearance-none rounded-full bg-white/30 sm:w-48 sm:flex-none"
+                className="now-playing-range flex-1 accent-white disabled:opacity-50 sm:w-48 sm:flex-none"
                 style={{
                   background: `linear-gradient(to right, #ffffff ${progress}%, rgba(255,255,255,0.3) ${progress}%)`,
+                  borderRadius: "9999px",
                 }}
               />
               <span>{formatTime(duration)}</span>
@@ -297,14 +306,19 @@ export function AudioPlaylist({
                       <input
                         type="range"
                         min={0}
-                        max={duration || 0}
+                        max={duration > 0 ? duration : 100}
                         step={0.1}
-                        value={currentTime}
+                        value={duration > 0 ? currentTime : 0}
+                        disabled={duration <= 0}
                         onChange={(e) => seek(Number(e.target.value))}
+                        onInput={(e) =>
+                          seek(Number((e.target as HTMLInputElement).value))
+                        }
                         aria-label="Seek song"
-                        className="h-1.5 flex-1 cursor-pointer appearance-none rounded-full"
+                        className="flex-1 accent-purple-700 disabled:opacity-50"
                         style={{
                           background: `linear-gradient(to right, #7c3aed ${rowProgress}%, #E7EAF1 ${rowProgress}%)`,
+                          borderRadius: "9999px",
                         }}
                       />
                       <span className="font-mono text-[10px] text-slate-400">
@@ -336,16 +350,18 @@ export function AudioPlaylist({
                     )}
                   </button>
 
-                  {u.fileUrl && (
-                    <a
-                      href={u.fileUrl}
-                      download
-                      aria-label={`Download ${songName}`}
-                      className="grid h-9 w-9 place-items-center rounded-xl border border-border bg-white text-navy transition-colors hover:border-electric/40 hover:text-electric"
-                    >
-                      <Download className="h-4 w-4" />
-                    </a>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      window.location.href = `/api/download?slug=${encodeURIComponent(
+                        u.slug
+                      )}`;
+                    }}
+                    aria-label={`Download ${songName}`}
+                    className="grid h-9 w-9 place-items-center rounded-xl border border-border bg-white text-navy transition-colors hover:border-electric/40 hover:text-electric"
+                  >
+                    <Download className="h-4 w-4" />
+                  </button>
 
                   <Link
                     href={`/updates/${u.slug}`}
@@ -362,4 +378,4 @@ export function AudioPlaylist({
       </div>
     </div>
   );
-}
+} 

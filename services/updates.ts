@@ -36,7 +36,11 @@ type DbUpdate = Awaited<ReturnType<typeof prisma.update.findFirst>>;
 
 function mapUpdate(
   u: NonNullable<DbUpdate> & {
-    category?: { name: string; slug: string } | null;
+    category?: {
+      name: string;
+      slug: string;
+      parent?: { slug: string } | null;
+    } | null;
     author?: { name: string | null } | null;
     tags?: { tag: { name: string } }[];
     files?: {
@@ -64,6 +68,7 @@ function mapUpdate(
     contentType: u.contentType as ContentType,
     categorySlug: u.category?.slug ?? "general",
     categoryName: u.category?.name ?? "General",
+    categoryParentSlug: u.category?.parent?.slug ?? null, // ✅ NEW
     tags: (u.tags ?? []).map((t) => t.tag.name),
     version: u.version ?? undefined,
     platform: u.platform ?? undefined,
@@ -89,7 +94,13 @@ function mapUpdate(
 }
 
 const UPDATE_INCLUDE = {
-  category: { select: { name: true, slug: true } },
+  category: {
+    select: {
+      name: true,
+      slug: true,
+      parent: { select: { slug: true } },
+    },
+  },
   author: { select: { name: true } },
   tags: { include: { tag: { select: { name: true } } } },
   files: {
@@ -345,6 +356,8 @@ export interface UpdateFilters {
   search?: string;
   includeDrafts?: boolean;
   status?: "DRAFT" | "PUBLISHED";
+  /** When true (default), a parent category filter also includes its sub-folders. */
+  includeSubcategories?: boolean; // ✅ NEW
 }
 
 export async function queryUpdates(
@@ -363,6 +376,7 @@ export async function queryUpdates(
     search,
     includeDrafts = false,
     status,
+    includeSubcategories = true, // ✅ NEW
   } = filters;
 
   const where: Record<string, unknown> = {};
@@ -371,10 +385,15 @@ export async function queryUpdates(
   else if (!includeDrafts) where.status = "PUBLISHED";
 
   if (category) {
-    // Include songs from the parent category AND all its sub-folders
-    where.category = {
-      OR: [{ slug: category }, { parent: { slug: category } }],
-    };
+    if (includeSubcategories) {
+      // Parent page / /updates filter: include songs in sub-folders
+      where.category = {
+        OR: [{ slug: category }, { parent: { slug: category } }],
+      };
+    } else {
+      // Category detail page: direct songs only
+      where.category = { slug: category };
+    }
   }
 
   if (contentType) where.contentType = contentType;
@@ -424,4 +443,4 @@ export async function queryUpdates(
     total,
     totalPages,
   };
-}
+} 

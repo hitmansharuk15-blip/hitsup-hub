@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { categoryHref } from "@/lib/utils";
 import {
   ArrowRight,
   Cpu,
@@ -11,10 +12,12 @@ import {
   Music,
   Eye,
   Plus,
+  Layers,
   type LucideIcon,
 } from "lucide-react";
 import { getAllCategories, queryUpdates } from "@/services/updates";
 import { Badge } from "@/components/ui/badge";
+import { AddSubfolderForm } from "@/components/admin/add-subfolder-form";
 
 export const instant = false;
 
@@ -36,6 +39,7 @@ export default async function AdminCategoriesPage() {
   ]);
 
   const allUpdates = allUpdatesResult.items;
+  const topCategories = categories.filter((c) => !c.parentSlug);
 
   const statsBySlug = new Map<
     string,
@@ -74,10 +78,9 @@ export default async function AdminCategoriesPage() {
             Manage Categories
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            {categories.length} categories configured. Click{" "}
-            <span className="font-semibold text-purple-700">+ Add Music</span>{" "}
-            on the music folder to upload songs directly, or click any category
-            to open its public page.
+            {topCategories.length} main categories with music sub-folders nested
+            inside Music. Click <span className="font-semibold text-purple-700">+ Add Music</span>{" "}
+            to upload songs directly, or click any category to open its public page.
           </p>
         </div>
 
@@ -97,8 +100,11 @@ export default async function AdminCategoriesPage() {
         </div>
       </div>
 
+      {/* Add custom music sub-folder */}
+      <AddSubfolderForm />
+
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {categories.map((c) => {
+        {topCategories.map((c) => {
           const isMusic =
             c.slug === "music" ||
             c.slug === "songs" ||
@@ -116,6 +122,8 @@ export default async function AdminCategoriesPage() {
           };
 
           const displayTotal = stats.total > 0 ? stats.total : c.updateCount;
+          const subfolders = c.children ?? [];
+          const categoryUrl = categoryHref(c.slug, c.parentSlug);
 
           return (
             <div
@@ -127,7 +135,7 @@ export default async function AdminCategoriesPage() {
               }`}
             >
               {/* Main clickable card → public category page */}
-              <Link href={`/categories/${c.slug}`} className="block">
+              <Link href={categoryUrl} className="block">
                 <div className="flex items-start justify-between gap-3">
                   <span
                     className={`grid h-11 w-11 place-items-center rounded-xl transition-colors ${
@@ -158,6 +166,36 @@ export default async function AdminCategoriesPage() {
                 </p>
               </Link>
 
+              {/* Sub-folders list inside Music card */}
+              {subfolders.length > 0 && (
+                <div className="mt-3 rounded-xl border border-purple-100 bg-purple-50/50 p-3">
+                  <p className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-purple-700">
+                    <Layers className="h-3 w-3" /> Sub-folders
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {subfolders.map((sub) => {
+                      const subStats = statsBySlug.get(sub.slug) ?? {
+                        total: 0,
+                        published: 0,
+                        drafts: 0,
+                        audio: 0,
+                      };
+                      const subUrl = categoryHref(sub.slug, sub.parentSlug ?? c.slug);
+                      return (
+                        <Link
+                          key={sub.slug}
+                          href={subUrl}
+                          className="rounded-full border border-purple-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-purple-700 hover:bg-purple-100"
+                          title={`Open ${sub.name}`}
+                        >
+                          ↳ {sub.name} ({subStats.total})
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Stats + actions */}
               <div className="mt-4 border-t border-border pt-3.5">
                 <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
@@ -186,7 +224,7 @@ export default async function AdminCategoriesPage() {
 
                 <div className="mt-3 flex items-center justify-between gap-2">
                   <span className="font-mono text-[11px] text-slate-400">
-                    /{c.slug}
+                    {categoryUrl}
                   </span>
 
                   <div className="flex items-center gap-2">
@@ -197,7 +235,7 @@ export default async function AdminCategoriesPage() {
                       <Eye className="h-3 w-3" /> Manage
                     </Link>
                     <Link
-                      href={`/categories/${c.slug}`}
+                      href={categoryUrl}
                       className="inline-flex items-center gap-1 rounded-lg bg-navy px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-navy/90"
                     >
                       Open <ArrowRight className="h-3 w-3" />
