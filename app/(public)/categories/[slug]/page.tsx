@@ -12,6 +12,7 @@ import {
   PlayCircle,
   Folder,
   Music,
+  Layers,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -24,7 +25,7 @@ import { AudioPlaylist, type SortKey } from "@/components/updates/audio-playlist
 import { Pagination } from "@/components/shared/pagination";
 import { EmptyState } from "@/components/shared/empty-state";
 import { formatTimeAgo, isAudioType } from "@/lib/utils";
-export const instant = false;
+
 const icons: Record<string, LucideIcon> = {
   Cpu,
   AppWindow,
@@ -87,9 +88,11 @@ export default async function CategoryDetailPage({
     slug === "music" ||
     slug === "songs" ||
     slug === "audio" ||
+    slug === "tamil-music" ||
+    slug === "hindi-music" ||
     category.name.toLowerCase().includes("music") ||
-    category.name.toLowerCase().includes("song") ||
-    category.icon === "Music";
+    category.icon === "Music" ||
+    category.parentSlug === "music";
 
   const result = await queryUpdates({
     category: slug,
@@ -106,16 +109,36 @@ export default async function CategoryDetailPage({
   const Icon = isMusicCategory ? Music : icons[category.icon] ?? Folder;
   const audioSort: SortKey = sort === "popular" ? "popular" : sort;
 
+  const parentMusic = category.parentSlug
+    ? await getCategoryBySlug(category.parentSlug)
+    : null;
+
+  const subfolders = category.children ?? [];
+
   return (
     <>
       <div className="border-b border-border bg-white">
         <div className="container-tight py-10 sm:py-14">
-          <Link
-            href="/categories"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-navy"
-          >
-            <ArrowLeft className="h-4 w-4" /> All categories
-          </Link>
+          <div className="flex items-center gap-4">
+            {category.parentSlug && (
+              <Link
+                href={`/categories/${category.parentSlug}`}
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-navy"
+              >
+                <ArrowLeft className="h-4 w-4" />{" "}
+                {parentMusic?.name ?? "Parent category"}
+              </Link>
+            )}
+            {!category.parentSlug && (
+              <Link
+                href="/categories"
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-navy"
+              >
+                <ArrowLeft className="h-4 w-4" /> All categories
+              </Link>
+            )}
+          </div>
+
           <div className="mt-6 flex items-start gap-5">
             <span
               className={`grid h-14 w-14 shrink-0 place-items-center rounded-2xl text-white ${
@@ -135,18 +158,13 @@ export default async function CategoryDetailPage({
               </p>
               <p className="mt-2 text-xs font-semibold uppercase tracking-wider text-electric">
                 {category.updateCount}{" "}
-                {category.updateCount === 1
-                  ? "song / update"
-                  : "songs / updates"}{" "}
+                {category.updateCount === 1 ? "song / update" : "songs / updates"}{" "}
                 in this folder
               </p>
               {category.latestUpdatedAt && (
                 <p className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
                   <Clock className="h-3.5 w-3.5 text-electric" />
                   Updated {formatTimeAgo(category.latestUpdatedAt)}
-                  {category.latestUpdateTitle
-                    ? ` · Latest: ${category.latestUpdateTitle}`
-                    : ""}
                 </p>
               )}
             </div>
@@ -155,11 +173,42 @@ export default async function CategoryDetailPage({
       </div>
 
       <section className="container-tight py-10 sm:py-14">
+        {/* Sub-folders inside Music (Tamil Music / Hindi Music / custom) */}
+        {subfolders.length > 0 && (
+          <div className="mb-10">
+            <p className="eyebrow">
+              <Layers className="h-3.5 w-3.5" /> Music Sub-folders
+            </p>
+            <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {subfolders.map((sub) => (
+                <Link
+                  key={sub.slug}
+                  href={`/categories/${sub.slug}`}
+                  className="group flex items-center gap-4 rounded-2xl border border-border bg-white p-4 shadow-card transition-all hover:-translate-y-0.5 hover:border-plum/50 hover:shadow-card-hover"
+                >
+                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-indigo-600 via-purple-600 to-fuchsia-600 text-white">
+                    <Music className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate font-heading text-sm font-bold text-navy group-hover:text-plum">
+                      {sub.name}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {sub.updateCount}{" "}
+                      {sub.updateCount === 1 ? "song" : "songs"}
+                    </p>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
+
         {result.items.length === 0 ? (
           <EmptyState
             icon={isMusicCategory ? Music : Folder}
             title={`Nothing in ${category.name} yet`}
-            description="Upload songs from the Admin panel — use Multi-Song Upload or attach multiple MP3s."
+            description="Upload songs from the Admin panel — use Multi-Song Upload or attach files."
           />
         ) : allAudio ? (
           <>

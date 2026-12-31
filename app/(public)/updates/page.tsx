@@ -7,8 +7,10 @@ import { UpdatesToolbar } from "@/components/updates/updates-toolbar";
 import { Pagination } from "@/components/shared/pagination";
 import { EmptyState } from "@/components/shared/empty-state";
 import { isAudioType } from "@/lib/utils";
-import type { ContentType, Update } from "@/types";
+import type { Category, ContentType, Update } from "@/types";
+
 export const instant = false;
+
 export const metadata: Metadata = {
   title: "All Updates",
   description: "Browse every published update on HITSUP HUB.",
@@ -23,6 +25,8 @@ const CONTENT_TYPE_SET = new Set<ContentType>([
   "RESOURCE",
   "TUTORIAL",
   "ANNOUNCEMENT",
+  "AUDIO",
+  "MUSIC",
 ]);
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
@@ -67,29 +71,55 @@ export default async function UpdatesPage({
     (u) => !isAudioType(u.contentType, u.fileType)
   );
 
-  // Group audio items by category folder (e.g. "music")
-  const audioFolders = new Map<string, { slug: string; name: string; songs: Update[] }>();
+  // Map child category slug -> parent slug, and top-level category info
+  const parentByChild = new Map<string, string>();
+  const topCategoryBySlug = new Map<string, Category>();
+
+  for (const c of categories) {
+    if (!c.parentSlug) {
+      topCategoryBySlug.set(c.slug, c);
+    } else {
+      parentByChild.set(c.slug, c.parentSlug);
+    }
+  }
+
+  // Group audio items by their TOP-LEVEL parent folder
+  // (e.g. Tamil Music / Hindi Music songs all go inside "Music" folder card)
+  const audioFolders = new Map<
+    string,
+    { slug: string; name: string; songs: Update[] }
+  >();
+
   for (const song of audioItems) {
-    const key = song.categorySlug || "music";
+    const key =
+      parentByChild.get(song.categorySlug) ?? song.categorySlug ?? "music";
+    const topCat = topCategoryBySlug.get(key);
+
     if (!audioFolders.has(key)) {
       audioFolders.set(key, {
         slug: key,
-        name: song.categoryName || "Music",
+        name: topCat?.name ?? song.categoryName ?? "Music",
         songs: [],
       });
     }
     audioFolders.get(key)!.songs.push(song);
   }
 
-  // Paginate regular updates for the main grid
+  // When a specific category filter is active, show all items (audio + regular)
+  // in the main grid instead of hiding audio behind folder cards.
+  const isFiltered = Boolean(category || contentType);
+
+  const gridItems = isFiltered ? allMatching.items : regularItems;
+
+  // Paginate main grid
   const pageSize = 9;
-  const totalRegular = regularItems.length;
-  const totalPages = Math.max(1, Math.ceil(totalRegular / pageSize));
+  const totalGrid = gridItems.length;
+  const totalPages = Math.max(1, Math.ceil(totalGrid / pageSize));
   const safePage = Math.min(Math.max(1, page), totalPages);
   const start = (safePage - 1) * pageSize;
-  const pagedRegular = regularItems.slice(start, start + pageSize);
+  const pagedGrid = gridItems.slice(start, start + pageSize);
 
-  const showAudioFolders = audioFolders.size > 0 && !category;
+  const showAudioFolders = audioFolders.size > 0 && !isFiltered;
 
   return (
     <>
@@ -107,7 +137,7 @@ export default async function UpdatesPage({
           sort={sort}
         />
 
-        {/* Music Folder Cards (professional grouped folders) */}
+        {/* Music Folder Cards (grouped: Music contains Tamil/Hindi sub-folder songs) */}
         {showAudioFolders && (
           <div className="mb-10 space-y-4">
             {Array.from(audioFolders.values()).map((folder) => (
@@ -121,26 +151,26 @@ export default async function UpdatesPage({
           </div>
         )}
 
-        {/* Regular updates grid */}
-        {pagedRegular.length === 0 && !showAudioFolders ? (
+        {/* Updates grid (or all items when filtered) */}
+        {pagedGrid.length === 0 && !showAudioFolders ? (
           <EmptyState
             title="No updates match these filters"
             description="Try a different category, content type, or reset the sort."
           />
-        ) : pagedRegular.length > 0 ? (
+        ) : pagedGrid.length > 0 ? (
           <>
             <p className="mb-4 text-sm text-slate-500">
               Showing{" "}
               <span className="font-semibold text-navy">
-                {pagedRegular.length}
+                {pagedGrid.length}
               </span>{" "}
               of{" "}
-              <span className="font-semibold text-navy">{totalRegular}</span>{" "}
-              {totalRegular === 1 ? "update" : "updates"}
+              <span className="font-semibold text-navy">{totalGrid}</span>{" "}
+              {totalGrid === 1 ? "update" : "updates"}
             </p>
 
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {pagedRegular.map((u) => (
+              {pagedGrid.map((u) => (
                 <UpdateCard key={u.id} update={u} />
               ))}
             </div>

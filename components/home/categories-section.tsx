@@ -33,6 +33,8 @@ const tileAccents = [
 ];
 
 export function CategoriesSection({ categories }: { categories: Category[] }) {
+  const topCategories = categories.filter((c) => !c.parentSlug);
+
   return (
     <section className="bg-paper py-16">
       <div className="container-tight">
@@ -50,7 +52,7 @@ export function CategoriesSection({ categories }: { categories: Category[] }) {
         </div>
 
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-          {categories.map((c, idx) => {
+          {topCategories.map((c, idx) => {
             const isMusic =
               c.slug === "music" ||
               c.slug === "songs" ||

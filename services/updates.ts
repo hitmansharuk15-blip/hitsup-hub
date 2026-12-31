@@ -8,15 +8,17 @@ export interface CategoryWithChildren extends Category {
   children?: Category[];
 }
 
-function mapCategory(c: {
-  id: string;
-  name: string;
-  slug: string;
-  description: string;
-  icon: string;
-  color: string;
-  parentId?: string | null;
-}): CategoryWithChildren {
+function mapCategory(
+  c: {
+    id: string;
+    name: string;
+    slug: string;
+    description: string;
+    icon: string;
+    color: string;
+  },
+  updateCount = 0
+): CategoryWithChildren {
   return {
     id: c.id,
     name: c.name,
@@ -24,7 +26,7 @@ function mapCategory(c: {
     description: c.description,
     icon: c.icon,
     color: c.color,
-    updateCount: 0,
+    updateCount,
     parentSlug: null,
     children: [],
   };
@@ -37,7 +39,12 @@ function mapUpdate(
     category?: { name: string; slug: string } | null;
     author?: { name: string | null } | null;
     tags?: { tag: { name: string } }[];
-    files?: { originalName: string; fileType: string; fileSize: number; storageKey: string }[];
+    files?: {
+      originalName: string;
+      fileType: string;
+      fileSize: number;
+      storageKey: string;
+    }[];
   }
 ): Update {
   const firstFile = u.files?.[0];
@@ -140,50 +147,87 @@ export async function getEditorsPicks(limit = 3): Promise<Update[]> {
   return rows.map((r) => mapUpdate(r as never));
 }
 
+/**
+ * Returns ALL categories (top-level + children) with parentSlug & children populated.
+ * Public pages should filter `!c.parentSlug` to display only top-level cards.
+ */
 export async function getAllCategories(): Promise<CategoryWithChildren[]> {
   const rows = await prisma.category.findMany({
     orderBy: { name: "asc" },
     include: {
       _count: { select: { updates: true } },
       parent: { select: { slug: true } },
-      children: { orderBy: { name: "asc" } },
+      children: {
+        orderBy: { name: "asc" },
+        include: { _count: { select: { updates: true } } },
+      },
     },
   });
 
-  return rows.map((c) => ({
-    ...mapCategory(c),
-    parentSlug: c.parent?.slug ?? null,
-    updateCount: c._count.updates,
-    children: c.children.map((ch) => mapCategory(ch)),
-  }));
+  return rows.map((c) => {
+    const children = c.children.map((ch) => ({
+      ...mapCategory(ch, ch._count.updates),
+      parentSlug: c.slug,
+    }));
+
+    const totalCount =
+      c._count.updates + children.reduce((sum, ch) => sum + ch.updateCount, 0);
+
+    return {
+      ...mapCategory(c, totalCount),
+      parentSlug: c.parent?.slug ?? null,
+      children,
+    };
+  });
 }
 
+/** Homepage "Popular categories" — top-level only, with aggregated counts */
 export async function getPopularCategories(): Promise<Category[]> {
   const rows = await prisma.category.findMany({
-    include: { _count: { select: { updates: true } } },
+    where: { parentId: null },
+    include: {
+      _count: { select: { updates: true } },
+      children: { include: { _count: { select: { updates: true } } } },
+    },
   });
-  const mapped = rows.map((c) => ({
-    ...mapCategory(c),
-    updateCount: c._count.updates,
-  }));
+
+  const mapped = rows.map((c) => {
+    const childCount = c.children.reduce((s, ch) => s + ch._count.updates, 0);
+    return mapCategory(c, c._count.updates + childCount);
+  });
+
   return mapped.sort((a, b) => b.updateCount - a.updateCount);
 }
 
-export async function getCategoryBySlug(slug: string): Promise<CategoryWithChildren | null> {
+export async function getCategoryBySlug(
+  slug: string
+): Promise<CategoryWithChildren | null> {
   const c = await prisma.category.findUnique({
     where: { slug },
     include: {
       _count: { select: { updates: true } },
-      parent: { select: { slug: true, name: true } },
-      children: { orderBy: { name: "asc" } },
+      parent: { select: { slug: true } },
+      children: {
+        orderBy: { name: "asc" },
+        include: { _count: { select: { updates: true } } },
+      },
     },
   });
+
   if (!c) return null;
+
+  const children = c.children.map((ch) => ({
+    ...mapCategory(ch, ch._count.updates),
+    parentSlug: c.slug,
+  }));
+
+  const totalCount =
+    c._count.updates + children.reduce((sum, ch) => sum + ch.updateCount, 0);
+
   return {
-    ...mapCategory(c),
+    ...mapCategory(c, totalCount),
     parentSlug: c.parent?.slug ?? null,
-    updateCount: c._count.updates,
-    children: c.children.map((ch) => mapCategory(ch)),
+    children,
   };
 }
 
@@ -200,7 +244,10 @@ export async function getUpdateBySlug(
   return mapUpdate(u as never);
 }
 
-export async function getRelatedUpdates(slug: string, limit = 3): Promise<Update[]> {
+export async function getRelatedUpdates(
+  slug: string,
+  limit = 3
+): Promise<Update[]> {
   const current = await prisma.update.findUnique({
     where: { slug },
     include: { tags: { include: { tag: true } } },
@@ -255,8 +302,16 @@ export async function getPopularDownloads(limit = 5): Promise<DownloadItem[]> {
 
 export async function getAllContentTypes() {
   const types = new Set<string>([
-    "ARTICLE", "SOFTWARE", "APK", "VIDEO", "DOCUMENT",
-    "RESOURCE", "TUTORIAL", "ANNOUNCEMENT", "AUDIO", "MUSIC",
+    "ARTICLE",
+    "SOFTWARE",
+    "APK",
+    "VIDEO",
+    "DOCUMENT",
+    "RESOURCE",
+    "TUTORIAL",
+    "ANNOUNCEMENT",
+    "AUDIO",
+    "MUSIC",
   ]);
   const rows = await prisma.update.findMany({
     select: { contentType: true },
@@ -316,13 +371,12 @@ export async function queryUpdates(
   else if (!includeDrafts) where.status = "PUBLISHED";
 
   if (category) {
+    // Include songs from the parent category AND all its sub-folders
     where.category = {
-      OR: [
-        { slug: category },
-        { parent: { slug: category } },
-      ],
+      OR: [{ slug: category }, { parent: { slug: category } }],
     };
   }
+
   if (contentType) where.contentType = contentType;
   if (tag) where.tags = { some: { tag: { slug: tag.toLowerCase() } } };
   if (featured) where.featured = true;
