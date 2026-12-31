@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Play, Pause, Download, Music } from "lucide-react";
+import { Play, Pause, Download, Music, Loader2 } from "lucide-react";
 
 function formatTime(sec: number) {
   if (!Number.isFinite(sec) || sec < 0) return "0:00";
@@ -12,12 +12,15 @@ function formatTime(sec: number) {
 
 export function AudioPlayer({
   src,
+  slug,
   songName,
   subtitle,
   fileType = "MP3",
   fileSize,
 }: {
   src: string;
+  /** Pass the update slug so download goes through /api/download and increments the DB counter */
+  slug?: string;
   songName: string;
   subtitle?: string;
   fileType?: string;
@@ -27,6 +30,7 @@ export function AudioPlayer({
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [downloading, setDownloading] = useState(false);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -71,6 +75,19 @@ export function AudioPlayer({
     setCurrentTime(value);
   }
 
+  function handleDownload() {
+    if (slug) {
+      // Server route: increments download count + forces attachment download
+      setDownloading(true);
+      window.location.href = `/api/download?slug=${encodeURIComponent(slug)}`;
+      setTimeout(() => setDownloading(false), 1500);
+      return;
+    }
+
+    // Fallback (no slug): open in new tab (browser decides play/download)
+    window.open(src, "_blank", "noopener,noreferrer");
+  }
+
   const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
 
   return (
@@ -80,7 +97,11 @@ export function AudioPlayer({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
         {/* Music Logo */}
         <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 via-purple-600 to-fuchsia-600 text-white shadow-card sm:h-16 sm:w-16">
-          <Music className={`h-6 w-6 sm:h-7 sm:w-7 ${playing ? "animate-pulse" : ""}`} />
+          <Music
+            className={`h-6 w-6 sm:h-7 sm:w-7 ${
+              playing ? "animate-pulse" : ""
+            }`}
+          />
           <span className="absolute -bottom-1 -right-1 grid h-6 w-6 place-items-center rounded-full bg-emerald text-white shadow">
             <Play className="h-3 w-3 fill-current" />
           </span>
@@ -93,7 +114,9 @@ export function AudioPlayer({
               Music Logo · {fileType}
             </span>
             {fileSize && (
-              <span className="font-mono text-[11px] text-slate-400">{fileSize}</span>
+              <span className="font-mono text-[11px] text-slate-400">
+                {fileSize}
+              </span>
             )}
           </div>
           <h3 className="mt-1 truncate font-heading text-base font-extrabold text-navy sm:text-lg">
@@ -122,14 +145,21 @@ export function AudioPlayer({
               </>
             )}
           </button>
-          <a
-            href={src}
-            download
+
+          <button
+            type="button"
+            onClick={handleDownload}
+            disabled={downloading}
             aria-label="Download song"
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-border bg-white text-navy transition-colors hover:border-electric/40 hover:text-electric sm:h-12 sm:w-12"
+            title="Direct Download"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-border bg-white text-navy transition-colors hover:border-electric/40 hover:text-electric disabled:opacity-60 sm:h-12 sm:w-12"
           >
-            <Download className="h-5 w-5" />
-          </a>
+            {downloading ? (
+              <Loader2 className="h-5 w-5 animate-spin" />
+            ) : (
+              <Download className="h-5 w-5" />
+            )}
+          </button>
         </div>
       </div>
 
@@ -142,12 +172,15 @@ export function AudioPlayer({
         <input
           type="range"
           min={0}
-          max={duration || 0}
+          max={duration > 0 ? duration : 100}
           step={0.1}
-          value={currentTime}
+          value={duration > 0 ? currentTime : 0}
           onChange={(e) => seek(Number(e.target.value))}
+          onInput={(e) =>
+            seek(Number((e.target as HTMLInputElement).value))
+          }
           aria-label="Audio progress"
-          className="mt-1.5 h-2 w-full cursor-pointer appearance-none rounded-full bg-ivory accent-electric"
+          className="mt-1.5 h-2 w-full cursor-pointer appearance-none rounded-full accent-electric"
           style={{
             background: `linear-gradient(to right, #3563F5 ${progress}%, #E7EAF1 ${progress}%)`,
           }}

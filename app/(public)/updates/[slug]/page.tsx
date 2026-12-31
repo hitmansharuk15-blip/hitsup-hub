@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { LiveViews } from "@/components/updates/live-views";
 import Link from "next/link";
 import {
   ArrowLeft,
   Clock,
-  Eye,
   Download,
   User,
   Package,
@@ -232,9 +232,10 @@ export default async function UpdateDetailPage({
                 · {formatTimeAgo(update.publishedAt)}
               </span>
             </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Eye className="h-4 w-4" /> {formatCompact(update.views)} views
-            </span>
+
+            {/* Real-time view counter */}
+            <LiveViews slug={update.slug} initialViews={update.views} />
+
             {update.downloads > 0 && (
               <span className="inline-flex items-center gap-1.5">
                 <Download className="h-4 w-4" /> {formatCompact(update.downloads)} downloads

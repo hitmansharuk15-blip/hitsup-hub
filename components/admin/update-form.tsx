@@ -8,6 +8,7 @@ import {
   Check,
   FileText,
   Music,
+  PlayCircle,
   Plus,
   Save,
   Send,
@@ -42,7 +43,6 @@ export function AdminUpdateForm({
   initial?: Update;
   initialCategorySlug?: string;
 }) {
-
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isEdit = Boolean(initial);
@@ -58,7 +58,7 @@ export function AdminUpdateForm({
   const [contentType, setContentType] = useState<string>(
     initial?.contentType ?? initialContentTypes[0]?.value ?? "ARTICLE"
   );
-    const [categorySlug, setCategorySlug] = useState(
+  const [categorySlug, setCategorySlug] = useState(
     initial?.categorySlug ??
       (initialCategorySlug &&
       categories.some((c) => c.slug === initialCategorySlug)
@@ -76,6 +76,7 @@ export function AdminUpdateForm({
   const [showAddCategory, setShowAddCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
   const [newCategoryDesc, setNewCategoryDesc] = useState("");
+  const [newCategoryParent, setNewCategoryParent] = useState<string>("");
   const [addingCategory, startCategoryTransition] = useTransition();
 
   // Inline custom content type state
@@ -129,7 +130,8 @@ export function AdminUpdateForm({
       const res = await createCategoryAction({
         name: newCategoryName,
         description: newCategoryDesc,
-      });
+        parentSlug: newCategoryParent || undefined,
+      } as { name: string; description?: string; parentSlug?: string });
 
       if (res.error || !res.category) {
         setError(res.error || "Could not add category.");
@@ -141,6 +143,7 @@ export function AdminUpdateForm({
       setCategorySlug(created.slug);
       setNewCategoryName("");
       setNewCategoryDesc("");
+      setNewCategoryParent("");
       setShowAddCategory(false);
     });
   }
@@ -168,41 +171,82 @@ export function AdminUpdateForm({
     });
   }
 
+  /**
+   * Direct upload to Supabase Storage via signed URL.
+   * This avoids Vercel's read-only filesystem (EROFS) and 4.5MB request limit.
+   */
   async function uploadFiles(fileList: FileList | File[]) {
     const files = Array.from(fileList);
     if (files.length === 0) return;
 
     setUploadError("");
     setUploading(true);
-    try {
-      const fd = new FormData();
-      for (const f of files) fd.append("files", f);
 
-      const res = await fetch("/api/upload", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) {
-        setUploadError(data.error || "Upload failed.");
-        return;
+    try {
+      const uploaded: UploadedFile[] = [];
+
+      for (const file of files) {
+        // 1. Get signed upload URL from server
+        const metaRes = await fetch(
+          `/api/upload-url?fileName=${encodeURIComponent(file.name)}`
+        );
+        const meta = await metaRes.json();
+
+        if (!metaRes.ok) {
+          throw new Error(meta.error || `Could not create upload URL for ${file.name}`);
+        }
+
+        // 2. Upload binary directly to Supabase Storage
+        const putRes = await fetch(meta.signedUrl, {
+          method: "PUT",
+          headers: {
+            "Content-Type": file.type || "application/octet-stream",
+            "x-upsert": "true",
+          },
+          body: file,
+        });
+
+        if (!putRes.ok) {
+          throw new Error(`Supabase upload failed (${putRes.status}) for ${file.name}`);
+        }
+
+        const ext = (file.name.split(".").pop() || "").toLowerCase();
+        uploaded.push({
+          name: file.name,
+          url: meta.publicUrl,
+          size: file.size,
+          type: file.type || "application/octet-stream",
+          ext: ext.toUpperCase(),
+        });
       }
 
-      const uploaded: UploadedFile[] = data.files || [];
       setUploadedFiles((prev) => [...prev, ...uploaded]);
 
+      // Auto-detect content type based on first uploaded file
+      const firstExt = uploaded[0]?.ext;
+      if (firstExt === "MP4") {
+        setContentType("VIDEO");
+      } else if (["MP3", "WAV", "M4A", "OGG"].includes(firstExt)) {
+        setContentType("AUDIO");
+      } else if (firstExt === "APK") {
+        setContentType("APK");
+      } else if (firstExt === "ZIP") {
+        setContentType("RESOURCE");
+      } else if (["PDF", "DOCX", "PPTX", "XLSX", "TXT"].includes(firstExt)) {
+        setContentType("DOCUMENT");
+      }
+
+      // Auto-set thumbnail if an image was uploaded
       const firstImage = uploaded.find((f) =>
         ["JPG", "JPEG", "PNG", "WEBP"].includes(f.ext)
       );
       if (firstImage && !thumbnailUrl) {
         setThumbnailUrl(firstImage.url);
       }
-
-      const hasAudio = uploaded.some((f) =>
-        ["MP3", "WAV", "M4A", "OGG"].includes(f.ext)
+    } catch (err: unknown) {
+      setUploadError(
+        err instanceof Error ? err.message : "Upload failed. Please try again."
       );
-      if (hasAudio) {
-        setContentType("AUDIO");
-      }
-    } catch {
-      setUploadError("Network error while uploading.");
     } finally {
       setUploading(false);
     }
@@ -436,7 +480,7 @@ export function AdminUpdateForm({
                     <Input
                       value={newCategoryName}
                       onChange={(e) => setNewCategoryName(e.target.value)}
-                      placeholder="Category name (e.g. Wallpapers)"
+                      placeholder="Category name (e.g. Tamil Music)"
                       className="h-9 text-xs"
                     />
                     <Input
@@ -445,6 +489,20 @@ export function AdminUpdateForm({
                       placeholder="Short description (optional)"
                       className="h-9 text-xs"
                     />
+                    <select
+                      value={newCategoryParent}
+                      onChange={(e) => setNewCategoryParent(e.target.value)}
+                      className="h-9 w-full rounded-xl border border-border bg-white px-3 text-xs text-navy focus:border-electric focus:outline-none"
+                    >
+                      <option value="">Parent: None (top-level)</option>
+                      {categoryList
+                        .filter((c) => c.slug === "music" || c.slug === "tamil-music" || c.slug === "hindi-music")
+                        .map((c) => (
+                          <option key={c.slug} value={c.slug}>
+                            Parent: {c.name} (/{c.slug})
+                          </option>
+                        ))}
+                    </select>
                     <Button
                       type="button"
                       size="sm"
@@ -500,7 +558,7 @@ export function AdminUpdateForm({
             Attachments / Files
           </h3>
           <p className="mt-1 text-xs text-slate-500">
-            Upload multiple MP3 songs at once — each song will be saved and shown line-by-line in the category playlist.
+            Upload videos (MP4), audio (MP3/WAV/M4A/OGG), images (JPG/PNG/WEBP), PDFs, ZIPs, APKs or DOCX. Files upload directly to Supabase Storage.
           </p>
 
           {uploadError && (
@@ -557,9 +615,8 @@ export function AdminUpdateForm({
               {uploadedFiles.map((f) => {
                 const isImg = ["JPG", "JPEG", "PNG", "WEBP"].includes(f.ext);
                 const isAudio = ["MP3", "WAV", "M4A", "OGG"].includes(f.ext);
-                const displayName = isAudio
-                  ? cleanAudioTitle(f.name)
-                  : f.name;
+                const isVideo = ["MP4", "WEBM", "MOV"].includes(f.ext);
+                const displayName = isAudio ? cleanAudioTitle(f.name) : f.name;
 
                 return (
                   <div
@@ -577,6 +634,8 @@ export function AdminUpdateForm({
                       <span className="grid h-11 w-11 place-items-center rounded-lg bg-white text-purple-600">
                         {isAudio ? (
                           <Music className="h-5 w-5" />
+                        ) : isVideo ? (
+                          <PlayCircle className="h-5 w-5" />
                         ) : (
                           <FileText className="h-5 w-5" />
                         )}

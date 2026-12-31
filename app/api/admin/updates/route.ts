@@ -4,8 +4,14 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth/session";
 import { ADMIN_ROLES } from "@/lib/auth/admin";
 import { cleanAudioTitle } from "@/lib/utils";
+import { broadcastUpdate } from "@/lib/live/bus";
 
 const AUDIO_EXTS = new Set(["MP3", "WAV", "M4A", "OGG", "AAC", "FLAC"]);
+const VIDEO_EXTS = new Set(["MP4", "WEBM", "MOV", "MKV", "AVI"]);
+const IMAGE_EXTS = new Set(["JPG", "JPEG", "PNG", "WEBP", "GIF"]);
+const DOC_EXTS = new Set(["PDF", "DOCX", "XLSX", "PPTX", "TXT"]);
+const ARCHIVE_EXTS = new Set(["ZIP", "RAR", "7Z"]);
+const APP_EXTS = new Set(["APK"]);
 
 function makeSlug(text: string, taken: Set<string>): string {
   const base =
@@ -24,14 +30,71 @@ function makeSlug(text: string, taken: Set<string>): string {
 }
 
 function parseSize(str?: string, bytes?: number): number {
-  if (bytes && bytes > 0) return bytes;
+  if (bytes && bytes > 0) return Math.round(bytes);
   if (!str) return 1024 * 1024;
-  const m = str.match(/([\d.]+)\s*(MB|KB)/i);
+
+  const m = String(str).match(/([\d.]+)\s*(GB|MB|KB|B)?/i);
   if (!m) return 1024 * 1024;
+
   const val = parseFloat(m[1]);
-  return m[2].toUpperCase() === "MB"
-    ? Math.round(val * 1024 * 1024)
-    : Math.round(val * 1024);
+  const unit = (m[2] || "MB").toUpperCase();
+
+  if (unit === "GB") return Math.round(val * 1024 * 1024 * 1024);
+  if (unit === "MB") return Math.round(val * 1024 * 1024);
+  if (unit === "KB") return Math.round(val * 1024);
+  return Math.round(val);
+}
+
+function formatSize(bytes: number): string {
+  if (!bytes || bytes <= 0) return "1 MB";
+  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function mimeTypeFor(ext: string): string {
+  const e = ext.toUpperCase();
+  if (e === "MP3") return "audio/mpeg";
+  if (e === "WAV") return "audio/wav";
+  if (e === "M4A") return "audio/mp4";
+  if (e === "OGG") return "audio/ogg";
+  if (e === "AAC") return "audio/aac";
+  if (e === "FLAC") return "audio/flac";
+  if (e === "MP4") return "video/mp4";
+  if (e === "WEBM") return "video/webm";
+  if (e === "MOV") return "video/quicktime";
+  if (e === "MKV") return "video/x-matroska";
+  if (e === "AVI") return "video/x-msvideo";
+  if (e === "JPG" || e === "JPEG") return "image/jpeg";
+  if (e === "PNG") return "image/png";
+  if (e === "WEBP") return "image/webp";
+  if (e === "GIF") return "image/gif";
+  if (e === "PDF") return "application/pdf";
+  if (e === "DOCX") return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  if (e === "XLSX") return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  if (e === "PPTX") return "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+  if (e === "TXT") return "text/plain";
+  if (e === "ZIP") return "application/zip";
+  if (e === "RAR") return "application/vnd.rar";
+  if (e === "7Z") return "application/x-7z-compressed";
+  if (e === "APK") return "application/vnd.android.package-archive";
+  return "application/octet-stream";
+}
+
+function detectContentType(
+  requested: string | undefined,
+  files: { ext?: string }[]
+): "AUDIO" | "VIDEO" | "APK" | "DOCUMENT" | "RESOURCE" | "ARTICLE" | string {
+  const first = (files[0]?.ext || "").toUpperCase();
+  const req = String(requested || "").toUpperCase();
+
+  if (AUDIO_EXTS.has(first)) return "AUDIO";
+  if (VIDEO_EXTS.has(first)) return "VIDEO";
+  if (APP_EXTS.has(first)) return "APK";
+  if (DOC_EXTS.has(first)) return "DOCUMENT";
+  if (ARCHIVE_EXTS.has(first)) return req || "RESOURCE";
+
+  if (req && req !== "ARTICLE") return req;
+  return "ARTICLE";
 }
 
 export async function POST(request: Request) {
@@ -99,7 +162,9 @@ export async function POST(request: Request) {
       : body.fileUrl
       ? [
           {
-            name: body.fileName || `${slugInput}.${(body.fileType || "file").toLowerCase()}`,
+            name:
+              body.fileName ||
+              `${slugInput}.${(body.fileType || "file").toLowerCase()}`,
             url: body.fileUrl,
             size: body.fileSize ? parseSize(body.fileSize) : undefined,
             ext: (body.fileType || "FILE").toUpperCase(),
@@ -138,7 +203,7 @@ export async function POST(request: Request) {
             categoryId: category.id,
             authorId: author.id,
             fileType,
-            fileSize: `${Math.max(1, Math.round(fileSizeBytes / 1024 / 1024))} MB`,
+            fileSize: formatSize(fileSizeBytes),
             publishedAt: now,
             featured: Boolean(body.featured),
             trending: Boolean(body.trending),
@@ -147,7 +212,7 @@ export async function POST(request: Request) {
               create: {
                 storageKey: f.url,
                 originalName: f.name,
-                mimeType: "audio/mpeg",
+                mimeType: mimeTypeFor(fileType),
                 fileType,
                 fileSize: fileSizeBytes,
                 isPublic: true,
@@ -163,6 +228,18 @@ export async function POST(request: Request) {
       revalidatePath("/categories");
       revalidatePath(`/categories/${category.slug}`);
       revalidatePath("/admin/updates");
+      revalidatePath("/");
+      if (category.parentId) {
+        // Revalidate parent (e.g. /categories/music when saving to /categories/tamil-music)
+        try {
+          const parent = await prisma.category.findUnique({
+            where: { id: category.parentId },
+          });
+          if (parent) revalidatePath(`/categories/${parent.slug}`);
+        } catch {}
+      }
+
+      broadcastUpdate();
 
       return NextResponse.json(
         { count: createdIds.length, ids: createdIds },
@@ -170,11 +247,13 @@ export async function POST(request: Request) {
       );
     }
 
-    /* Single update */
+    /* Single update (supports video, images, docs, archives, apps, audio) */
     const primaryFile = incomingFiles[0];
-    const isAudio =
-      AUDIO_EXTS.has((primaryFile?.ext || body.fileType || "").toUpperCase()) ||
-      String(body.contentType || "").toUpperCase().includes("AUDIO");
+    const detectedContentType = detectContentType(
+      body.contentType,
+      incomingFiles
+    );
+    const isAudio = detectedContentType === "AUDIO";
 
     const finalTitle = isAudio
       ? cleanAudioTitle(primaryFile?.name || title, title)
@@ -189,22 +268,37 @@ export async function POST(request: Request) {
       ? body.tags.split(",").map((t: string) => t.trim()).filter(Boolean)
       : [];
 
+    // Auto-thumbnail: use first uploaded image if thumbnailUrl not set
+    let thumbnailUrl = body.thumbnailUrl || undefined;
+    if (!thumbnailUrl) {
+      const img = incomingFiles.find((f) =>
+        IMAGE_EXTS.has((f.ext || "").toUpperCase())
+      );
+      if (img) thumbnailUrl = img.url;
+    }
+
+    const primaryFileType =
+      (primaryFile?.ext || body.fileType || "").toUpperCase() || undefined;
+    const primarySizeBytes = primaryFile
+      ? primaryFile.size || parseSize(body.fileSize)
+      : body.fileSize
+      ? parseSize(body.fileSize)
+      : undefined;
+
     const data = {
       title: finalTitle,
       slug,
       excerpt: excerpt || `${finalTitle} — ${category.name}`,
       content: content || excerpt || finalTitle,
-      contentType: (isAudio ? "AUDIO" : body.contentType || "ARTICLE") as never,
+      contentType: detectedContentType as never,
       status: status as never,
       categoryId: category.id,
       authorId: author.id,
-      thumbnailUrl: body.thumbnailUrl || undefined,
+      thumbnailUrl,
       version: body.version || undefined,
       platform: body.platform || undefined,
-      fileType: primaryFile?.ext || body.fileType || undefined,
-      fileSize: primaryFile
-        ? `${Math.max(1, Math.round((primaryFile.size || 1024 * 1024) / 1024 / 1024))} MB`
-        : body.fileSize || undefined,
+      fileType: primaryFileType,
+      fileSize: primarySizeBytes ? formatSize(primarySizeBytes) : undefined,
       featured: Boolean(body.featured),
       trending: Boolean(body.trending),
       editorsPick: Boolean(body.editorsPick),
@@ -236,7 +330,7 @@ export async function POST(request: Request) {
           updateId: savedId,
           storageKey: f.url,
           originalName: f.name,
-          mimeType: fileType === "PDF" ? "application/pdf" : "application/octet-stream",
+          mimeType: mimeTypeFor(fileType),
           fileType,
           fileSize: fileSizeBytes,
           isPublic: true,
@@ -269,6 +363,17 @@ export async function POST(request: Request) {
     revalidatePath(`/categories/${category.slug}`);
     revalidatePath(`/updates/${slug}`);
     revalidatePath("/admin/updates");
+    revalidatePath("/");
+    if (category.parentId) {
+      try {
+        const parent = await prisma.category.findUnique({
+          where: { id: category.parentId },
+        });
+        if (parent) revalidatePath(`/categories/${parent.slug}`);
+      } catch {}
+    }
+
+    broadcastUpdate();
 
     return NextResponse.json({ updateId: savedId, count: 1 }, { status: 201 });
   } catch (err: unknown) {
@@ -303,10 +408,10 @@ export async function DELETE(request: Request) {
 
     const target = await prisma.update.findFirst({
       where: {
-        OR: [
-          ...(slug ? [{ slug }] : []),
-          ...(id ? [{ id }] : []),
-        ],
+        OR: [...(slug ? [{ slug }] : []), ...(id ? [{ id }] : [])],
+      },
+      include: {
+        category: { select: { slug: true, parent: { select: { slug: true } } } },
       },
     });
 
@@ -315,9 +420,17 @@ export async function DELETE(request: Request) {
 
       revalidatePath("/updates");
       revalidatePath("/categories");
-      revalidatePath(`/categories/${target.categoryId}`);
+      if (target.category?.slug) {
+        revalidatePath(`/categories/${target.category.slug}`);
+      }
+      if (target.category?.parent?.slug) {
+        revalidatePath(`/categories/${target.category.parent.slug}`);
+      }
       revalidatePath(`/updates/${target.slug}`);
       revalidatePath("/admin/updates");
+      revalidatePath("/");
+
+      broadcastUpdate();
 
       return NextResponse.json({ ok: true, deletedSlug: target.slug });
     }

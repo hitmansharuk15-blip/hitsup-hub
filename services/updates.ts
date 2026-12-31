@@ -3,7 +3,10 @@ import type { Category, ContentType, DownloadItem, Update } from "@/types";
 
 export type UpdateSort = "latest" | "popular" | "oldest" | "az" | "za";
 
-/* ── Helpers to map Prisma models to app types ─────────────────── */
+export interface CategoryWithChildren extends Category {
+  parentSlug?: string | null;
+  children?: Category[];
+}
 
 function mapCategory(c: {
   id: string;
@@ -12,7 +15,8 @@ function mapCategory(c: {
   description: string;
   icon: string;
   color: string;
-}): Category {
+  parentId?: string | null;
+}): CategoryWithChildren {
   return {
     id: c.id,
     name: c.name,
@@ -20,7 +24,9 @@ function mapCategory(c: {
     description: c.description,
     icon: c.icon,
     color: c.color,
-    updateCount: 0, // filled by caller
+    updateCount: 0,
+    parentSlug: null,
+    children: [],
   };
 }
 
@@ -89,8 +95,6 @@ const UPDATE_INCLUDE = {
   },
 } as const;
 
-/* ── Public getters ──────────────────────────────────────────── */
-
 export async function getFeaturedUpdate(): Promise<Update | null> {
   const u =
     (await prisma.update.findFirst({
@@ -136,15 +140,22 @@ export async function getEditorsPicks(limit = 3): Promise<Update[]> {
   return rows.map((r) => mapUpdate(r as never));
 }
 
-export async function getAllCategories(): Promise<Category[]> {
+export async function getAllCategories(): Promise<CategoryWithChildren[]> {
   const rows = await prisma.category.findMany({
     orderBy: { name: "asc" },
-    include: { _count: { select: { updates: true } } },
+    include: {
+      _count: { select: { updates: true } },
+      parent: { select: { slug: true } },
+      children: { orderBy: { name: "asc" } },
+    },
   });
-  return rows.map((c) => {
-    const mapped = mapCategory(c);
-    return { ...mapped, updateCount: c._count.updates };
-  });
+
+  return rows.map((c) => ({
+    ...mapCategory(c),
+    parentSlug: c.parent?.slug ?? null,
+    updateCount: c._count.updates,
+    children: c.children.map((ch) => mapCategory(ch)),
+  }));
 }
 
 export async function getPopularCategories(): Promise<Category[]> {
@@ -158,13 +169,22 @@ export async function getPopularCategories(): Promise<Category[]> {
   return mapped.sort((a, b) => b.updateCount - a.updateCount);
 }
 
-export async function getCategoryBySlug(slug: string): Promise<Category | null> {
+export async function getCategoryBySlug(slug: string): Promise<CategoryWithChildren | null> {
   const c = await prisma.category.findUnique({
     where: { slug },
-    include: { _count: { select: { updates: true } } },
+    include: {
+      _count: { select: { updates: true } },
+      parent: { select: { slug: true, name: true } },
+      children: { orderBy: { name: "asc" } },
+    },
   });
   if (!c) return null;
-  return { ...mapCategory(c), updateCount: c._count.updates };
+  return {
+    ...mapCategory(c),
+    parentSlug: c.parent?.slug ?? null,
+    updateCount: c._count.updates,
+    children: c.children.map((ch) => mapCategory(ch)),
+  };
 }
 
 export async function getUpdateBySlug(
@@ -180,10 +200,7 @@ export async function getUpdateBySlug(
   return mapUpdate(u as never);
 }
 
-export async function getRelatedUpdates(
-  slug: string,
-  limit = 3
-): Promise<Update[]> {
+export async function getRelatedUpdates(slug: string, limit = 3): Promise<Update[]> {
   const current = await prisma.update.findUnique({
     where: { slug },
     include: { tags: { include: { tag: true } } },
@@ -237,10 +254,9 @@ export async function getPopularDownloads(limit = 5): Promise<DownloadItem[]> {
 }
 
 export async function getAllContentTypes() {
-  // Content types are now derived from the enum + any custom ones found in updates
   const types = new Set<string>([
     "ARTICLE", "SOFTWARE", "APK", "VIDEO", "DOCUMENT",
-    "RESOURCE", "TUTORIAL", "ANNOUNCEMENT", "AUDIO",
+    "RESOURCE", "TUTORIAL", "ANNOUNCEMENT", "AUDIO", "MUSIC",
   ]);
   const rows = await prisma.update.findMany({
     select: { contentType: true },
@@ -252,8 +268,6 @@ export async function getAllContentTypes() {
     label: v.replace(/_/g, " "),
   }));
 }
-
-/* ── Paginated query (used by public listings + admin) ───────── */
 
 export interface PaginatedResult<T> {
   items: T[];
@@ -301,7 +315,14 @@ export async function queryUpdates(
   if (status) where.status = status;
   else if (!includeDrafts) where.status = "PUBLISHED";
 
-  if (category) where.category = { slug: category };
+  if (category) {
+    where.category = {
+      OR: [
+        { slug: category },
+        { parent: { slug: category } },
+      ],
+    };
+  }
   if (contentType) where.contentType = contentType;
   if (tag) where.tags = { some: { tag: { slug: tag.toLowerCase() } } };
   if (featured) where.featured = true;

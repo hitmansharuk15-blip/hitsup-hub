@@ -1,8 +1,12 @@
-import fs from "fs";
 import path from "path";
 import { NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
 import { getSession } from "@/lib/auth/session";
 import { ADMIN_ROLES } from "@/lib/auth/admin";
+
+export const instant = false;
+
+const BUCKET = "hitsup-uploads";
 
 const ALLOWED_EXT = new Set([
   "jpg",
@@ -36,6 +40,21 @@ function sanitize(name: string) {
     .replace(/^-|-$/g, "");
 }
 
+function getSupabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!url || !key) {
+    throw new Error(
+      "Supabase Storage is not configured (missing URL or service role key)."
+    );
+  }
+
+  return createClient(url, key, {
+    auth: { persistSession: false },
+  });
+}
+
 export async function POST(request: Request) {
   const session = await getSession();
   const allowed = ADMIN_ROLES as readonly string[];
@@ -51,10 +70,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "No files provided." }, { status: 400 });
     }
 
-    const uploadsDir = path.join(process.cwd(), "public", "uploads");
-    if (!fs.existsSync(uploadsDir)) {
-      fs.mkdirSync(uploadsDir, { recursive: true });
-    }
+    const supabase = getSupabase();
 
     const saved: {
       name: string;
@@ -66,12 +82,14 @@ export async function POST(request: Request) {
 
     for (const file of files) {
       const ext = (file.name.split(".").pop() || "").toLowerCase();
+
       if (!ALLOWED_EXT.has(ext)) {
         return NextResponse.json(
           { error: `File type .${ext} is not allowed.` },
           { status: 400 }
         );
       }
+
       if (file.size > MAX_SIZE) {
         return NextResponse.json(
           { error: `File "${file.name}" exceeds 50 MB.` },
@@ -80,15 +98,34 @@ export async function POST(request: Request) {
       }
 
       const base = sanitize(file.name.replace(/\.[^.]+$/, "")) || "file";
-      const unique = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${base}.${ext}`;
-      const dest = path.join(uploadsDir, unique);
+      const unique = `${Date.now()}-${Math.random()
+        .toString(36)
+        .slice(2, 7)}-${base}.${ext}`;
 
       const buf = Buffer.from(await file.arrayBuffer());
-      await fs.promises.writeFile(dest, buf);
+
+      // Upload directly to Supabase Storage bucket
+      const { error: uploadError } = await supabase.storage
+        .from(BUCKET)
+        .upload(unique, buf, {
+          contentType: file.type || "application/octet-stream",
+          upsert: false,
+        });
+
+      if (uploadError) {
+        return NextResponse.json(
+          { error: `Supabase upload failed: ${uploadError.message}` },
+          { status: 500 }
+        );
+      }
+
+      const { data: urlData } = supabase.storage
+        .from(BUCKET)
+        .getPublicUrl(unique);
 
       saved.push({
         name: file.name,
-        url: `/uploads/${unique}`,
+        url: urlData.publicUrl,
         size: file.size,
         type: file.type || "application/octet-stream",
         ext: ext.toUpperCase(),
@@ -96,7 +133,13 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json({ files: saved });
-  } catch {
-    return NextResponse.json({ error: "Upload failed." }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json(
+      {
+        error:
+          err instanceof Error ? err.message : "Upload failed.",
+      },
+      { status: 500 }
+    );
   }
 }

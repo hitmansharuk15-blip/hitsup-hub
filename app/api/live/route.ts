@@ -3,6 +3,15 @@ import { addLiveClient } from "@/lib/live/bus";
 export const instant = false;
 
 export async function GET(request: Request) {
+  /*
+   * Vercel Serverless Functions cannot keep long-lived SSE connections open;
+   * they are terminated after ~300 seconds.
+   * Return 204 immediately and let the client fall back to polling.
+   */
+  if (process.env.VERCEL) {
+    return new Response(null, { status: 204 });
+  }
+
   let cleanup: (() => void) | undefined;
   let interval: ReturnType<typeof setInterval> | undefined;
 
@@ -34,7 +43,7 @@ export async function GET(request: Request) {
     headers: {
       "Content-Type": "text/event-stream; charset=utf-8",
       "Cache-Control": "no-cache, no-transform",
-      "Connection": "keep-alive",
+      Connection: "keep-alive",
       "X-Accel-Buffering": "no",
     },
   });

@@ -26,8 +26,9 @@ export interface Category {
   updateCount: number;
   latestUpdatedAt?: string;
   latestUpdateTitle?: string;
+  parentSlug?: string | null;
+  children?: Category[];
 }
-
 export interface Update {
   id: string;
   title: string;

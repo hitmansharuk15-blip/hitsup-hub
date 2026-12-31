@@ -32,6 +32,7 @@ async function ensureAdmin() {
 export async function createCategoryAction(input: {
   name: string;
   description?: string;
+  parentSlug?: string;
 }): Promise<{ category?: Category; error?: string }> {
   if (!(await ensureAdmin())) return { error: "Unauthorized." };
 
@@ -56,14 +57,38 @@ export async function createCategoryAction(input: {
       return { error: "A category with this name already exists." };
     }
 
+    // Resolve parent category (optional)
+    let parentId: string | null = null;
+    let icon = "Folder";
+    let color = "electric";
+
+    if (input.parentSlug) {
+      const parent = await prisma.category.findUnique({
+        where: { slug: input.parentSlug },
+      });
+
+      if (parent) {
+        parentId = parent.id;
+        // Inherit music icon for subfolders under Music
+        if (input.parentSlug === "music" || parent.icon === "Music") {
+          icon = "Music";
+          color = "electric";
+        } else {
+          icon = parent.icon || "Folder";
+          color = parent.color || "electric";
+        }
+      }
+    }
+
     const created = await prisma.category.create({
       data: {
         name,
         slug,
         description:
           input.description?.trim() || `${name} updates and resources.`,
-        icon: "Folder",
-        color: "electric",
+        icon,
+        color,
+        ...(parentId ? { parentId } : {}),
       },
     });
 
@@ -81,6 +106,10 @@ export async function createCategoryAction(input: {
     revalidatePath("/admin/updates/new");
     revalidatePath("/admin/updates");
     revalidatePath("/categories");
+    revalidatePath("/categories/music");
+    if (input.parentSlug) {
+      revalidatePath(`/categories/${input.parentSlug}`);
+    }
     revalidatePath("/updates");
     revalidatePath("/");
 
