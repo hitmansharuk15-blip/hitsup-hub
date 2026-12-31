@@ -24,6 +24,8 @@ import { Badge } from "@/components/ui/badge";
 import { UpdateCard } from "@/components/updates/update-card";
 import { BookmarkButton } from "@/components/updates/bookmark-button";
 import { AudioPlayer } from "@/components/updates/audio-player";
+import { VideoPlayer } from "@/components/updates/video-player";
+import { DownloadButton } from "@/components/updates/download-button";
 import {
   cleanAudioTitle,
   formatCompact,
@@ -34,6 +36,8 @@ import {
 import type { ContentType } from "@/types";
 
 export const instant = false;
+
+const VIDEO_EXTS = new Set(["MP4", "WEBM", "MOV", "MKV", "AVI"]);
 
 const typeMeta: Record<
   string,
@@ -115,9 +119,14 @@ export default async function UpdateDetailPage({
   const meta = getTypeMeta(update.contentType, update.fileType);
   const Icon = meta.icon;
 
+  const upperFileType = (update.fileType || "").toUpperCase();
   const isAudioFile = ["MP3", "WAV", "M4A", "OGG", "AAC", "FLAC"].includes(
-    (update.fileType || "").toUpperCase()
+    upperFileType
   );
+  const isVideoFile =
+    VIDEO_EXTS.has(upperFileType) ||
+    String(update.contentType || "").toUpperCase() === "VIDEO";
+
   const songName = cleanAudioTitle(update.fileName || update.title);
 
   const body = update.content ?? update.excerpt;
@@ -125,7 +134,11 @@ export default async function UpdateDetailPage({
 
   const jsonLd = {
     "@context": "https://schema.org",
-    "@type": isAudioFile ? "AudioObject" : "Article",
+    "@type": isVideoFile
+      ? "VideoObject"
+      : isAudioFile
+      ? "AudioObject"
+      : "Article",
     name: songName,
     headline: update.title,
     description: update.excerpt,
@@ -156,7 +169,7 @@ export default async function UpdateDetailPage({
 
       <article className="container-tight py-10 sm:py-14">
         <div className="mx-auto w-full min-w-0 max-w-3xl">
-          {/* Type header strip with logo + song name */}
+          {/* Type header strip with logo + song/video name */}
           <div
             className={`flex flex-wrap items-center gap-3 rounded-2xl bg-gradient-to-br ${meta.gradient} px-5 py-3`}
           >
@@ -203,6 +216,11 @@ export default async function UpdateDetailPage({
             {meta.isAudio && (
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-indigo-600 via-purple-600 to-fuchsia-600 text-white shadow sm:h-11 sm:w-11">
                 <Music className="h-5 w-5" />
+              </span>
+            )}
+            {isVideoFile && (
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-rose-500 to-orange-500 text-white shadow sm:h-11 sm:w-11">
+                <PlayCircle className="h-5 w-5" />
               </span>
             )}
             <span className="min-w-0 break-words">
@@ -253,25 +271,32 @@ export default async function UpdateDetailPage({
             )}
           </div>
 
-          {/* Audio Player when MP3/WAV/M4A/OGG is uploaded */}
+          {/* Media players: Audio / Video / File */}
           {update.fileUrl && isAudioFile ? (
             <AudioPlayer
               src={update.fileUrl}
+              slug={update.slug}
               songName={songName}
               subtitle={update.title}
               fileType={update.fileType}
               fileSize={update.fileSize}
             />
+          ) : update.fileUrl && isVideoFile ? (
+            <VideoPlayer
+              src={update.fileUrl}
+              poster={update.thumbnailUrl}
+              title={update.title}
+              fileType={update.fileType}
+              fileSize={update.fileSize}
+              slug={update.slug}
+            />
           ) : update.fileUrl ? (
             <div className="mt-6">
-              <a
-                href={update.fileUrl}
-                download
-                className="inline-flex items-center gap-2 rounded-xl bg-electric px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-electric/90"
-              >
-                <Download className="h-4 w-4" /> Download {update.fileType || "File"}
-                {update.fileSize ? ` (${update.fileSize})` : ""}
-              </a>
+              <DownloadButton
+                slug={update.slug}
+                fileType={update.fileType}
+                fileSize={update.fileSize}
+              />
             </div>
           ) : null}
 
